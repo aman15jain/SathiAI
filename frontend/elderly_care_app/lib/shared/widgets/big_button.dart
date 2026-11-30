@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The standard tappable action across the app: large, high-contrast, a clear label,
 /// and a visible loading state so an elder never has to guess whether a tap registered.
