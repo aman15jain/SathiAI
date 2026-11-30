@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/care_tokens.dart';
@@ -24,8 +25,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showConfirmDialog(context, title: 'Log Out?', message: 'You will need to log in again to use the app.', confirmLabel: 'Log Out');
     if (!confirmed) return;
     setState(() => _isLoggingOut = true);
-    await ref.read(authControllerProvider.notifier).logout();
-    // No explicit navigation: the router's redirect sends unauthenticated users to /login.
+    try {
+      await ref.read(authControllerProvider.notifier).logout();
+    } catch (_) {
+      // The controller has already switched to signed-out; there's nothing useful for the user
+      // to do with a local storage error here, so don't surface it as an unhandled exception.
+    } finally {
+      // The router's redirect also handles this, but navigate explicitly so logout can
+      // never leave the user stranded on this screen with a spinning button.
+      if (mounted) context.go('/login');
+    }
   }
 
   Future<void> _toggleNotifyOnMissedDose(bool value) async {

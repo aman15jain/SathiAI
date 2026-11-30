@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { DEFAULT_APP_TIMEZONE, isValidTimeZone } from '../common/utils/dateRange';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -15,6 +16,10 @@ const schema = z.object({
   AI_SERVICE_URL: z.string().url().default('http://localhost:8000'),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   AI_SERVICE_API_KEY: z.string().default(''),
+
+  // IANA timezone that defines the elders' calendar days ("today", day buckets, weekdays).
+  // Instants stay UTC; only day boundaries depend on this. See common/utils/dateRange.ts.
+  APP_TIMEZONE: z.string().default(DEFAULT_APP_TIMEZONE).refine(isValidTimeZone, 'APP_TIMEZONE must be a valid IANA timezone, e.g. Asia/Kolkata'),
 
   // --- Reminder engine (Phase 3) ---
   // How far ahead dose rows are generated from active schedules.

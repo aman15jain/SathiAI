@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -58,11 +58,19 @@ const _publicPaths = ['/login', '/role-selection', '/register', '/welcome'];
 final appRouterProvider = Provider<GoRouter>((ref) {
   final tokenStorage = ref.watch(tokenStorageProvider);
 
+  // Re-run `redirect` whenever the auth state itself changes. Listening only to the token
+  // flag isn't enough: on logout the tokens are cleared (flag flips) *before* the controller
+  // switches to AuthUnauthenticated, so the redirect would see a stale "authenticated" state
+  // and never fire again — leaving the user stuck on the screen they logged out from.
+  final authRefresh = ValueNotifier<int>(0);
+  ref.listen<AuthState>(authControllerProvider, (_, _) => authRefresh.value++);
+  ref.onDispose(authRefresh.dispose);
+
   return GoRouter(
     initialLocation: '/splash',
     // A coarse safety net (e.g. logout from anywhere): screens navigate explicitly after
     // login/register/logout themselves, so this mostly guards direct/deep navigation.
-    refreshListenable: tokenStorage.isAuthenticated,
+    refreshListenable: Listenable.merge([tokenStorage.isAuthenticated, authRefresh]),
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
       final loc = state.matchedLocation;

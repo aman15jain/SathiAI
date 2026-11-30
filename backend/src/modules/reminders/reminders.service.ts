@@ -1,20 +1,14 @@
 import { AppError } from '../../common/errors/AppError';
 import type { DoseRecord, DoseRepository } from './reminders.types';
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-function endOfUtcDay(date: Date): Date {
-  return new Date(startOfUtcDay(date).getTime() + 86_400_000 - 1);
-}
+import { endOfDay, startOfDay } from '../../common/utils/dateRange';
 
 export class RemindersService {
   constructor(private readonly repo: DoseRepository) {}
 
-  /** No `from`/`to` given -> today (UTC). */
+  /** No `from`/`to` given -> today, in APP_TIMEZONE. `to` includes that whole day. */
   listDoses(elderId: string, from?: Date, to?: Date): Promise<DoseRecord[]> {
     const now = new Date();
-    return this.repo.listForElderInRange(elderId, from ?? startOfUtcDay(now), to ? endOfUtcDay(to) : endOfUtcDay(now));
+    return this.repo.listForElderInRange(elderId, from ?? startOfDay(now), to ? endOfDay(to) : endOfDay(now));
   }
 
   async markReminded(elderId: string, doseId: string): Promise<DoseRecord> {

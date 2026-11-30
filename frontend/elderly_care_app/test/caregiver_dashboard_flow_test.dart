@@ -2,7 +2,7 @@ import 'package:elderly_care_app/features/auth/domain/app_user.dart';
 import 'package:elderly_care_app/features/dashboard/domain/elder_dashboard_row.dart';
 import 'package:elderly_care_app/features/medicines/domain/medicine_models.dart';
 import 'package:elderly_care_app/features/notifications/domain/app_notification.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/pump_app.dart';

@@ -66,8 +66,12 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
-    await _repo.logout();
-    state = const AuthUnauthenticated();
+    try {
+      await _repo.logout();
+    } finally {
+      // Always end up signed out locally, even if clearing secure storage throws.
+      state = const AuthUnauthenticated();
+    }
   }
 
   /// Re-fetches the profile after a change made elsewhere (e.g. notification preferences)

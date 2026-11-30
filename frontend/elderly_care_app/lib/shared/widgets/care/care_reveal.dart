@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Entrance animation shared by the caregiver screens: fade + slight slide (and optionally a
 /// gentle scale-up), driven by a slice of a parent controller so a page can stagger several

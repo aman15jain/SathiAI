@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +11,7 @@ import '../../../shared/widgets/care/care_card.dart';
 import '../../../shared/widgets/care/care_skeleton.dart';
 import '../../dashboard/domain/elder_dashboard_row.dart';
 import '../../dashboard/presentation/adherence_sparkline.dart';
+import '../../medicines/domain/dose_window.dart';
 import '../../medicines/domain/medicine_models.dart';
 import '../../notifications/domain/app_notification.dart';
 import '../application/caregiver_home_providers.dart';
@@ -892,7 +893,10 @@ class _TimelineEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, fg, bg, icon, filled) = switch (dose.dose.status) {
+    final now = DateTime.now();
+    final status = dose.dose.isEffectivelyMissed(now) ? DoseStatus.missed : dose.dose.status;
+    final (label, fg, bg, icon, filled) = switch (status) {
+      DoseStatus.taken when dose.dose.isTakenLate => ('Taken late', CareColors.warning, CareColors.warningSoft, Icons.history, true),
       DoseStatus.taken => ('Taken', CareColors.primary, CareColors.primarySoft, Icons.check, true),
       DoseStatus.missed => ('Missed', const Color(0xFFB4441C), CareColors.accentWarmSoft, Icons.close, true),
       DoseStatus.skipped => ('Skipped', CareColors.textMuted, const Color(0xFFEDEFF1), Icons.remove, true),

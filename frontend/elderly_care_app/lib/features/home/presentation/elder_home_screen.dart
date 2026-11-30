@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -16,6 +16,7 @@ import '../../../shared/widgets/care/care_states.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../medicines/application/medicines_providers.dart';
 import '../../medicines/data/medicines_repository.dart';
+import '../../medicines/domain/dose_window.dart';
 import '../../medicines/domain/medicine_models.dart';
 
 /// The elder's landing screen — see spec section 34. Talk, Play Game, This Week and
@@ -50,7 +51,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
 
     final authState = ref.watch(authControllerProvider);
     final name = authState is AuthAuthenticated ? authState.user.displayName : '';
-    final nextDose = ref.watch(nextDoseProvider);
+    final nextDoses = ref.watch(nextDosesProvider);
     final schedule = ref.watch(todayScheduleProvider);
 
     return Scaffold(
@@ -61,7 +62,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(nextDoseProvider);
+            ref.invalidate(nextDosesProvider);
             ref.invalidate(todayScheduleProvider);
           },
           child: ListView(
@@ -73,10 +74,32 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
               const SizedBox(height: CareSpacing.lg),
               _TalkCard(onTap: () => context.push('/voice')),
               const SizedBox(height: CareSpacing.lg),
-              nextDose.when(
+              nextDoses.when(
+                // Keep showing the cards during the 30-second clock re-checks instead of flashing a spinner.
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
                 loading: () => const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
                 error: (e, _) => CareInlineError(message: AppFailure.fromError(e).message),
-                data: (view) => view == null ? const _AllCaughtUpCard() : _NextMedicineCard(view: view),
+                data: (views) => views.isEmpty
+                    ? const _AllCaughtUpCard()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (views.length > 1)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: CareSpacing.sm),
+                              child: Text(
+                                '${views.length} medicines ${views.any((v) => v.dose.canRespond(DateTime.now())) ? 'to take now' : 'coming up'}',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          for (var i = 0; i < views.length; i++) ...[
+                            if (i > 0) const SizedBox(height: CareSpacing.md),
+                            // Keyed by dose id so each card keeps its own "submitting" state.
+                            _NextMedicineCard(key: ValueKey(views[i].dose.id), view: views[i]),
+                          ],
+                        ],
+                      ),
               ),
               schedule.maybeWhen(
                 data: (views) {
@@ -235,7 +258,7 @@ class _AllCaughtUpCard extends StatelessWidget {
 }
 
 class _NextMedicineCard extends ConsumerStatefulWidget {
-  const _NextMedicineCard({required this.view});
+  const _NextMedicineCard({required this.view, super.key});
   final DoseView view;
 
   @override
@@ -249,7 +272,7 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
     setState(() => _isSubmitting = true);
     try {
       await ref.read(medicinesRepositoryProvider).markTaken(widget.view.dose.id);
-      ref.invalidate(nextDoseProvider);
+      ref.invalidate(nextDosesProvider);
       ref.invalidate(todayDosesProvider);
       ref.invalidate(todayScheduleProvider);
       ref.invalidate(adherenceSummaryProvider);
@@ -260,10 +283,30 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
     }
   }
 
+  /// "9:15 PM", or "Tomorrow, 9:00 AM" for a dose that isn't today.
+  static String _when(DateTime t, DateTime now) {
+    final time = DateFormat.jm().format(t);
+    final isToday = t.year == now.year && t.month == now.month && t.day == now.day;
+    return isToday ? time : 'Tomorrow, $time';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final time = DateFormat.jm().format(widget.view.dose.scheduledFor);
+    final now = ref.watch(clockProvider).value ?? DateTime.now();
+    final dose = widget.view.dose;
+    final window = doseWindowAt(dose.scheduledFor, now);
+    final canTake = dose.canRespond(now);
+    final time = _when(dose.scheduledFor, now);
     final text = Theme.of(context).textTheme;
+
+    // The button only works inside the take window (15 min before .. 60 min after); outside it,
+    // the label says when it will open instead of letting the elder record a dose too early.
+    final (buttonLabel, hint) = switch (window) {
+      DoseWindow.upcoming => ('Available at ${_when(doseOpensAt(dose.scheduledFor), now)}', null),
+      DoseWindow.open => ('Take Medicine', null),
+      DoseWindow.late => ('Take Medicine (late)', 'You are late for this dose. It will be recorded as taken late.'),
+      DoseWindow.missed => ('Missed', null),
+    };
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -279,7 +322,7 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Next Medicine', style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(canTake ? 'Take Now' : 'Next Medicine', style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
                       Text(widget.view.medicineName, style: text.headlineSmall),
                     ],
                   ),
@@ -289,7 +332,17 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
             const SizedBox(height: CareSpacing.md),
             CareStatusPill(label: '${widget.view.dosage} • $time', icon: Icons.schedule),
             const SizedBox(height: CareSpacing.lg),
-            BigButton(label: 'Take Medicine', icon: Icons.check, isLoading: _isSubmitting, onPressed: _markTaken),
+            BigButton(
+              label: buttonLabel,
+              icon: canTake ? Icons.check : Icons.lock_clock,
+              isLoading: _isSubmitting,
+              color: window == DoseWindow.late ? CareColors.warning : null,
+              onPressed: canTake ? _markTaken : null,
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: CareSpacing.sm),
+              Text(hint, style: text.bodyMedium?.copyWith(color: CareColors.warning, fontWeight: FontWeight.w600)),
+            ],
           ],
         ),
       ),

@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { resolveElderScope } from '../../common/access/elderScope';
 import type { FamilyService } from '../family/family.service';
+import { parseDayKey } from '../../common/utils/dateRange';
 import type { RemindersService } from './reminders.service';
 
 export class RemindersController {
@@ -12,8 +13,8 @@ export class RemindersController {
   list: RequestHandler = async (req, res, next) => {
     try {
       const elderId = await resolveElderScope(req.auth!, req.query.elderId as string | undefined, this.family);
-      const from = req.query.from ? new Date(`${req.query.from as string}T00:00:00.000Z`) : undefined;
-      const to = req.query.to ? new Date(`${req.query.to as string}T00:00:00.000Z`) : undefined;
+      const from = req.query.from ? parseDayKey(req.query.from as string) : undefined;
+      const to = req.query.to ? parseDayKey(req.query.to as string) : undefined;
       const doses = await this.service.listDoses(elderId, from, to);
       res.json({ success: true, doses });
     } catch (e) {

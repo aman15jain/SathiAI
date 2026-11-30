@@ -1,10 +1,4 @@
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-
-function dateKey(date: Date): string {
-  return startOfUtcDay(date).toISOString().slice(0, 10);
-}
+import { addDays, dayKey } from '../../common/utils/dateRange';
 
 export interface DailyActivity {
   date: string;
@@ -17,7 +11,7 @@ export interface DailyActivity {
 function countByDay(dates: Date[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const date of dates) {
-    const key = dateKey(date);
+    const key = dayKey(date);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
@@ -34,14 +28,14 @@ export function buildDailySummary(from: Date, to: Date, medicineInteractionDates
   const gameCounts = countByDay(gameSessionDates);
 
   const days: DailyActivity[] = [];
-  let cursor = startOfUtcDay(from);
-  const end = startOfUtcDay(to);
-  while (cursor <= end) {
-    const key = dateKey(cursor);
+  // Walk local calendar days (APP_TIMEZONE) by key, so a 1 AM IST dose lands on its own day.
+  const end = dayKey(to);
+  for (let i = 0; ; i++) {
+    const key = dayKey(addDays(from, i));
+    if (key > end) break;
     const medicineInteractions = medicineCounts.get(key) ?? 0;
     const gameSessions = gameCounts.get(key) ?? 0;
     days.push({ date: key, medicineInteractions, gameSessions, active: medicineInteractions > 0 || gameSessions > 0 });
-    cursor = new Date(cursor.getTime() + 86_400_000);
   }
   return days;
 }

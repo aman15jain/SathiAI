@@ -39,12 +39,56 @@ class FakeMedicinesRepository extends MedicinesRepository {
     return medicinesToReturn;
   }
 
+  /// Returned for ranged requests (from/to set) — e.g. Home's "tomorrow" lookup. Defaults to [dosesToReturn].
+  List<MedicineDose>? upcomingDosesToReturn;
+
   @override
   Future<List<MedicineDose>> listDoses({DateTime? from, DateTime? to, String? elderId}) async {
     lastDosesElderId = elderId;
     if (throwNetworkErrorOnFetch) throw _networkError();
+    if (from != null && upcomingDosesToReturn != null) return upcomingDosesToReturn!;
     return dosesToReturn;
   }
+
+  /// Every createSchedule request, as the app sent it.
+  final List<({String medicineId, List<String> timesOfDay, List<int> daysOfWeek, DateTime startDate})> createdSchedules = [];
+
+  /// Simulates the server generating doses for a new schedule; whatever it returns is added to
+  /// [dosesToReturn]. Defaults to none.
+  List<MedicineDose> Function(Medicine medicine, List<String> timesOfDay) generateDoses = (_, _) => const [];
+
+  @override
+  Future<Medicine> createMedicine({required String name, required String dosage, String? instructions}) async {
+    final medicine = Medicine(id: 'm${medicinesToReturn.length + 1}', name: name, dosage: dosage, instructions: instructions, isActive: true);
+    medicinesToReturn = [...medicinesToReturn, medicine];
+    return medicine;
+  }
+
+  @override
+  Future<MedicineSchedule> createSchedule({
+    required String medicineId,
+    required List<String> timesOfDay,
+    List<int> daysOfWeek = const [],
+    required DateTime startDate,
+  }) async {
+    createdSchedules.add((medicineId: medicineId, timesOfDay: timesOfDay, daysOfWeek: daysOfWeek, startDate: startDate));
+    final medicine = medicinesToReturn.firstWhere((m) => m.id == medicineId);
+    dosesToReturn = [...dosesToReturn, ...generateDoses(medicine, timesOfDay)];
+    return MedicineSchedule(
+      id: 's${createdSchedules.length}',
+      medicineId: medicineId,
+      timesOfDay: timesOfDay,
+      daysOfWeek: daysOfWeek,
+      startDate: startDate,
+      isActive: true,
+    );
+  }
+
+  /// Dose ids marked taken, in order.
+  final List<String> takenDoseIds = [];
+
+  @override
+  Future<void> markTaken(String doseId) async => takenDoseIds.add(doseId);
 
   @override
   Future<AdherenceSummary> adherenceSummary({DateTime? from, DateTime? to}) async =>

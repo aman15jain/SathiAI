@@ -25,8 +25,18 @@ class FakeAuthRepository extends AuthRepository {
     await _tokenStorage.save(accessToken: 'fake-access', refreshToken: 'fake-refresh');
   }
 
+  /// Simulates a slow server on logout (the real call can wait up to ~16s on a bad network).
+  Duration logoutDelay = Duration.zero;
+
+  /// Simulates clearing local storage failing during logout.
+  Object? logoutError;
+
   @override
-  Future<void> logout() async => _tokenStorage.clear();
+  Future<void> logout() async {
+    if (logoutDelay > Duration.zero) await Future<void>.delayed(logoutDelay);
+    if (logoutError != null) throw logoutError!;
+    await _tokenStorage.clear();
+  }
 
   @override
   Future<AppUser> fetchProfile() async => userToReturn;

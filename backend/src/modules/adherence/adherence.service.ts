@@ -4,12 +4,18 @@ import type { DoseRecord, DoseRepository } from '../reminders/reminders.types';
 import { computeAdherenceSummary, type AdherenceSummary } from './adherence.summary';
 import { computeAdherenceTrend, type DailyAdherence } from './adherence.trend';
 
-const RESPONDABLE_STATUSES = new Set(['SCHEDULED', 'REMINDED', 'MISSED']);
+import { classifyDoseTiming, EARLY_WINDOW_MINUTES } from './doseWindow';
+
+// MISSED is deliberately not respondable: once the window has closed nothing can be recorded.
+const RESPONDABLE_STATUSES = new Set(['SCHEDULED', 'REMINDED']);
 
 export class AdherenceService {
   constructor(
     private readonly doseRepo: DoseRepository,
     private readonly audit: AuditLogger,
+    /** Same value as the missed-dose sweep's grace period (MISSED_DOSE_GRACE_MINUTES). */
+    private readonly missedAfterMinutes: number,
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   markTaken(elderId: string, doseId: string): Promise<DoseRecord> {
@@ -27,7 +33,16 @@ export class AdherenceService {
       throw AppError.conflict(`This dose is already marked ${dose.status.toLowerCase()}`);
     }
 
-    const updated = await this.doseRepo.updateStatus(doseId, { status, respondedAt: new Date() });
+    const now = this.now();
+    const timing = classifyDoseTiming(dose.scheduledFor, now, this.missedAfterMinutes);
+    if (timing === 'TOO_EARLY') {
+      throw AppError.conflict(`It's too early for this dose. You can mark it from ${EARLY_WINDOW_MINUTES} minutes before its scheduled time.`);
+    }
+    if (timing === 'TOO_LATE') {
+      throw AppError.conflict('This dose was missed. It can no longer be marked.');
+    }
+
+    const updated = await this.doseRepo.updateStatus(doseId, { status, respondedAt: now });
     await this.audit.log({
       actorId: elderId,
       action: status === 'TAKEN' ? 'DOSE_TAKEN' : 'DOSE_SKIPPED',

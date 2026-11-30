@@ -1,12 +1,6 @@
 import { buildDailySummary, type DailyActivity } from './activitySummary';
 import type { ActivityRepository } from './activity.types';
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-function endOfUtcDay(date: Date): Date {
-  return new Date(startOfUtcDay(date).getTime() + 86_400_000 - 1);
-}
+import { endOfDay, startOfDay } from '../../common/utils/dateRange';
 
 export class ActivityService {
   constructor(private readonly repo: ActivityRepository) {}
@@ -14,7 +8,7 @@ export class ActivityService {
   /** Idempotent per day: opening the app five times today still records one event. */
   async recordAppOpened(elderId: string): Promise<void> {
     const now = new Date();
-    const alreadyToday = await this.repo.hasAppOpenedEventInRange(elderId, startOfUtcDay(now), endOfUtcDay(now));
+    const alreadyToday = await this.repo.hasAppOpenedEventInRange(elderId, startOfDay(now), endOfDay(now));
     if (!alreadyToday) await this.repo.createAppOpenedEvent(elderId, now);
   }
 
