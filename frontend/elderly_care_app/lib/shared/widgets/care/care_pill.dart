@@ -22,9 +22,12 @@ class CareStatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[Icon(icon, size: size + 4, color: foreground), const SizedBox(width: 6)],
-          Text(
-            label,
-            style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: foreground),
+          // Flexible so a long label (e.g. "500mg • Tomorrow, 9:00 AM") wraps on narrow phones instead of overflowing.
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: foreground),
+            ),
           ),
         ],
       ),

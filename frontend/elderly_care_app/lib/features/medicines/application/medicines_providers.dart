@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/storage/local_cache.dart';
 import '../data/medicines_repository.dart';
+import '../domain/dose_window.dart';
 import '../domain/medicine_models.dart';
 
 final medicinesListProvider = FutureProvider.autoDispose<List<Medicine>>((ref) {
@@ -47,6 +48,7 @@ Map<String, dynamic> _doseViewToCacheJson(DoseView v) => {
   'medicineId': v.dose.medicineId,
   'scheduledFor': v.dose.scheduledFor.toIso8601String(),
   'status': v.dose.status.name,
+  'respondedAt': v.dose.respondedAt?.toIso8601String(),
   'medicineName': v.medicine?.name,
   'dosage': v.medicine?.dosage,
 };
@@ -61,6 +63,7 @@ DoseView _doseViewFromCacheJson(Map<String, dynamic> json) {
       medicineId: json['medicineId'] as String,
       scheduledFor: DateTime.parse(json['scheduledFor'] as String),
       status: _statusFromCacheName(json['status'] as String),
+      respondedAt: json['respondedAt'] == null ? null : DateTime.parse(json['respondedAt'] as String),
     ),
     medicine: medicineName == null
         ? null
@@ -94,11 +97,52 @@ final todayScheduleProvider = FutureProvider.autoDispose<List<DoseView>>((ref) a
   }
 });
 
-/// The next dose that's still pending today (scheduled or reminded), for the Home screen.
-final nextDoseProvider = FutureProvider.autoDispose<DoseView?>((ref) async {
+/// "Now", re-emitted every 30 seconds so dose windows (and the Take button) open and close on
+/// their own while a screen is on display, without the user having to pull to refresh.
+final clockProvider = StreamProvider.autoDispose<DateTime>((ref) async* {
+  yield DateTime.now();
+  yield* Stream.periodic(const Duration(seconds: 30), (_) => DateTime.now());
+});
+
+/// Doses from today through tomorrow, fetched once (not on every clock tick) — only used to
+/// find tomorrow's first dose when nothing is left today.
+final _upcomingDosesProvider = FutureProvider.autoDispose<List<DoseView>>((ref) async {
+  final now = DateTime.now();
+  final medicines = await ref.watch(medicinesListProvider.future);
+  final byId = {for (final m in medicines) m.id: m};
+  final doses = await ref.watch(medicinesRepositoryProvider).listDoses(from: now, to: DateTime(now.year, now.month, now.day + 1));
+  return doses.map((d) => DoseView(dose: d, medicine: byId[d.medicineId])).toList()
+    ..sort((a, b) => a.dose.scheduledFor.compareTo(b.dose.scheduledFor));
+});
+
+/// The doses the Home screen shows, each with its own Take button:
+///  * every pending dose whose take window is open right now (several medicines due at the same
+///    time all appear together), or, if none is due,
+///  * the next upcoming dose — plus any others scheduled for that same moment — with their buttons
+///    disabled until the window opens. Falls back (best-effort) to tomorrow's first doses when
+///    nothing is left today. Empty means "all caught up".
+final nextDosesProvider = FutureProvider.autoDispose<List<DoseView>>((ref) async {
   final views = await ref.watch(todayScheduleProvider.future);
-  for (final v in views) {
-    if (v.dose.status == DoseStatus.scheduled || v.dose.status == DoseStatus.reminded) return v;
+  final now = ref.watch(clockProvider).value ?? DateTime.now();
+
+  final due = views.where((v) => v.dose.canRespond(now)).toList();
+  if (due.isNotEmpty) return due;
+
+  List<DoseView> firstGroup(Iterable<DoseView> candidates) {
+    final pending = candidates.where((v) => v.dose.isPending && !v.dose.isEffectivelyMissed(now)).toList();
+    if (pending.isEmpty) return const [];
+    final first = pending.first.dose.scheduledFor;
+    return pending.where((v) => v.dose.scheduledFor == first).toList();
   }
-  return null;
+
+  final today = firstGroup(views);
+  if (today.isNotEmpty) return today;
+
+  try {
+    final upcoming = await ref.watch(_upcomingDosesProvider.future);
+    return firstGroup(upcoming.where((v) => v.dose.scheduledFor.isAfter(now)));
+  } catch (_) {
+    // Offline or server hiccup: "nothing more today" is still a correct answer to show.
+    return const [];
+  }
 });

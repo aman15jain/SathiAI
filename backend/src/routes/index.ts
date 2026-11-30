@@ -107,7 +107,7 @@ export function buildRoutes(deps: AppDeps): Router {
     deps.reminderConfig.generationDaysAhead,
   );
   const remindersService = new RemindersService(deps.doseRepository);
-  const adherenceService = new AdherenceService(deps.doseRepository, deps.auditLogger);
+  const adherenceService = new AdherenceService(deps.doseRepository, deps.auditLogger, deps.reminderConfig.missedDoseGraceMinutes);
   const gamesService = new GamesService(deps.gamesRepository);
   const activityService = new ActivityService(deps.activityRepository);
   const emergencyService = new EmergencyService(

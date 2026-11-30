@@ -12,11 +12,14 @@ async function setup(app: import('express').Express) {
   const elderId = elderRes.body.user.id as string;
 
   const medicine = await request(app).post('/api/medicines').set('Authorization', `Bearer ${elderToken}`).send({ name: 'Metformin', dosage: '500mg' });
-  const today = new Date().toISOString().slice(0, 10);
+  // Scheduled for "now" (UTC HH:mm), so the dose is inside its take window when the test marks it.
+  const nowIso = new Date().toISOString();
+  const today = nowIso.slice(0, 10);
+  const timeNow = nowIso.slice(11, 16);
   await request(app)
     .post('/api/medicine-schedules')
     .set('Authorization', `Bearer ${elderToken}`)
-    .send({ medicineId: medicine.body.medicine.id, timesOfDay: ['08:00'], startDate: today });
+    .send({ medicineId: medicine.body.medicine.id, timesOfDay: [timeNow], startDate: today });
 
   const doses = await request(app).get('/api/doses').set('Authorization', `Bearer ${elderToken}`);
   const doseId = doses.body.doses[0].id as string;
@@ -102,6 +105,54 @@ describe('adherence', () => {
     const { elderToken } = await setup(app);
     const res = await request(app).get('/api/adherence/summary?from=2026-01-01').set('Authorization', `Bearer ${elderToken}`);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('take window', () => {
+  const MINUTE = 60_000;
+
+  async function setupAt(offsetMinutes: number) {
+    const built = buildTestApp();
+    const ctx = await setup(built.app);
+    // Move the dose relative to "now": positive = scheduled in the future.
+    built.doses.doses.get(ctx.doseId)!.scheduledFor = new Date(Date.now() + offsetMinutes * MINUTE);
+    return { ...built, ...ctx };
+  }
+
+  const take = (app: import('express').Express, token: string, doseId: string) =>
+    request(app).post(`/api/adherence/${doseId}/taken`).set('Authorization', `Bearer ${token}`).send();
+
+  it('rejects taking a dose more than 15 minutes early', async () => {
+    const { app, elderToken, doseId } = await setupAt(6 * 60); // e.g. 9:15 PM dose, tapped in the afternoon
+    const res = await take(app, elderToken, doseId);
+    expect(res.status).toBe(409);
+  });
+
+  it('accepts a dose up to 15 minutes early', async () => {
+    const { app, elderToken, doseId } = await setupAt(14);
+    const res = await take(app, elderToken, doseId);
+    expect(res.status).toBe(200);
+    expect(res.body.dose.status).toBe('TAKEN');
+  });
+
+  it('accepts a dose between 15 and 60 minutes late, as taken', async () => {
+    const { app, elderToken, doseId } = await setupAt(-40);
+    const res = await take(app, elderToken, doseId);
+    expect(res.status).toBe(200);
+    expect(res.body.dose.status).toBe('TAKEN');
+  });
+
+  it('rejects a dose more than 60 minutes late', async () => {
+    const { app, elderToken, doseId } = await setupAt(-61);
+    const res = await take(app, elderToken, doseId);
+    expect(res.status).toBe(409);
+  });
+
+  it('rejects a dose that was already marked missed', async () => {
+    const { app, elderToken, doseId, doses } = await setupAt(-90);
+    doses.doses.get(doseId)!.status = 'MISSED';
+    const res = await take(app, elderToken, doseId);
+    expect(res.status).toBe(409);
   });
 });
 

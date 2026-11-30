@@ -66,18 +66,22 @@ class MedicineSchedule {
 }
 
 class MedicineDose {
-  const MedicineDose({required this.id, required this.medicineId, required this.scheduledFor, required this.status});
+  const MedicineDose({required this.id, required this.medicineId, required this.scheduledFor, required this.status, this.respondedAt});
 
   final String id;
   final String medicineId;
   final DateTime scheduledFor;
   final DoseStatus status;
 
+  /// When the elder marked it taken/skipped — used to tell "taken" from "taken late".
+  final DateTime? respondedAt;
+
   factory MedicineDose.fromJson(Map<String, dynamic> json) => MedicineDose(
     id: json['id'] as String,
     medicineId: json['medicineId'] as String,
     scheduledFor: DateTime.parse(json['scheduledFor'] as String).toLocal(),
     status: doseStatusFromString(json['status'] as String),
+    respondedAt: json['respondedAt'] == null ? null : DateTime.parse(json['respondedAt'] as String).toLocal(),
   );
 }
 

@@ -87,7 +87,7 @@ void main() {
         ];
         h.medicines.dosesToReturn = [
           MedicineDose(id: 'd1', medicineId: 'm1', scheduledFor: _today(8), status: DoseStatus.taken),
-          MedicineDose(id: 'd2', medicineId: 'm2', scheduledFor: _today(20), status: DoseStatus.scheduled),
+          MedicineDose(id: 'd2', medicineId: 'm2', scheduledFor: _today(23), status: DoseStatus.scheduled),
           MedicineDose(id: 'd3', medicineId: 'm1', scheduledFor: _today(13), status: DoseStatus.missed),
         ];
       },
@@ -98,10 +98,10 @@ void main() {
     await _scrollTo(tester, find.bySemanticsLabel('Safety: No active alerts'));
     expect(find.bySemanticsLabel('Medicines: 1 of 3 taken'), findsOneWidget);
     expect(find.text('1 missed'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'^Next dose: 8:00\sPM · Amlodipine$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Next dose: 11:00\sPM · Amlodipine$')), findsOneWidget);
     expect(find.bySemanticsLabel('Activity: Active 5 of last 7 days'), findsOneWidget);
 
-    await _scrollTo(tester, find.bySemanticsLabel(RegExp(r'^8:00\sPM, Amlodipine 5 mg, Upcoming$')));
+    await _scrollTo(tester, find.bySemanticsLabel(RegExp(r'^11:00\sPM, Amlodipine 5 mg, Upcoming$')));
     expect(find.bySemanticsLabel(RegExp(r'^8:00\sAM, Metformin 500 mg, Taken$')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^1:00\sPM, Metformin 500 mg, Missed$')), findsOneWidget);
   });
