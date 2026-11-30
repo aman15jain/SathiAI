@@ -1,4 +1,4 @@
-import { daysAgoRange, endOfUtcDay, startOfUtcDay } from '../../common/utils/dateRange';
+import { daysAgoRange, endOfDay, startOfDay } from '../../common/utils/dateRange';
 import type { ActivityService } from '../activity/activity.service';
 import type { EmergencyContactRecord, EmergencyRepository } from '../emergency/emergency.types';
 import type { MedicinesRepository } from '../medicines/medicines.types';
@@ -78,7 +78,7 @@ export class VoiceService {
     switch (intent) {
       case 'MEDICINE_STATUS': {
         const now = new Date();
-        const doses = await this.doses.listForElderInRange(elderId, startOfUtcDay(now), endOfUtcDay(now));
+        const doses = await this.doses.listForElderInRange(elderId, startOfDay(now), endOfDay(now));
         const taken = doses.filter((d) => d.status === 'TAKEN').length;
         return { type: 'information', response: responses.medicineStatus(taken, doses.length), action: null };
       }

@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { resolveElderScope } from '../../common/access/elderScope';
-import { daysAgoRange } from '../../common/utils/dateRange';
+import { daysAgoRange, endOfDay, parseDayKey } from '../../common/utils/dateRange';
 import type { FamilyService } from '../family/family.service';
 import type { VoiceService } from './voice.service';
 
@@ -27,8 +27,8 @@ export class VoiceController {
     try {
       const elderId = await resolveElderScope(req.auth!, req.query.elderId as string | undefined, this.family);
       const { from: defaultFrom, to: defaultTo } = daysAgoRange(DEFAULT_RANGE_DAYS);
-      const from = req.query.from ? new Date(`${req.query.from as string}T00:00:00.000Z`) : defaultFrom;
-      const to = req.query.to ? new Date(`${req.query.to as string}T23:59:59.999Z`) : defaultTo;
+      const from = req.query.from ? parseDayKey(req.query.from as string) : defaultFrom;
+      const to = req.query.to ? endOfDay(parseDayKey(req.query.to as string)) : defaultTo;
       const interactions = await this.service.listInteractions(elderId, from, to);
       res.json({ success: true, interactions });
     } catch (e) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { computeAdherenceTrend } from '../../src/modules/adherence/adherence.trend';
 import type { DoseRecord } from '../../src/modules/reminders/reminders.types';
 
@@ -18,6 +18,32 @@ function dose(overrides: Partial<DoseRecord>): DoseRecord {
     ...overrides,
   } as DoseRecord;
 }
+
+// These cases check the bucketing mechanics with UTC days; the IST case at the end checks the timezone.
+const savedTz = process.env.APP_TIMEZONE;
+beforeEach(() => {
+  process.env.APP_TIMEZONE = 'UTC';
+});
+afterEach(() => {
+  if (savedTz === undefined) delete process.env.APP_TIMEZONE;
+  else process.env.APP_TIMEZONE = savedTz;
+});
+
+describe('computeAdherenceTrend in IST (Asia/Kolkata)', () => {
+  it('puts a 1:30 AM IST dose on its own IST day, not the previous UTC day', () => {
+    process.env.APP_TIMEZONE = 'Asia/Kolkata';
+    const from = new Date('2025-12-31T18:30:00.000Z'); // Jan 1, 00:00 IST
+    const to = new Date('2026-01-02T18:29:59.999Z'); // Jan 2, 23:59 IST
+    const doses = [
+      dose({ id: '1', scheduledFor: new Date('2026-01-01T08:00:00.000Z'), status: 'TAKEN' }), // Jan 1, 1:30 PM IST
+      dose({ id: '2', scheduledFor: new Date('2026-01-01T20:00:00.000Z'), status: 'MISSED' }), // Jan 2, 1:30 AM IST
+    ];
+    expect(computeAdherenceTrend(doses, from, to)).toEqual([
+      { date: '2026-01-01', taken: 1, totalDue: 1, takenRate: 100 },
+      { date: '2026-01-02', taken: 0, totalDue: 1, takenRate: 0 },
+    ]);
+  });
+});
 
 describe('computeAdherenceTrend', () => {
   it('produces one row per day in range, even empty ones', () => {

@@ -1,8 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildDailySummary } from '../../src/modules/activity/activitySummary';
 
 const from = new Date('2026-01-01T00:00:00.000Z');
 const to = new Date('2026-01-03T00:00:00.000Z');
+
+// These cases check the bucketing mechanics with UTC days; the IST case checks the timezone.
+const savedTz = process.env.APP_TIMEZONE;
+beforeEach(() => {
+  process.env.APP_TIMEZONE = 'UTC';
+});
+afterEach(() => {
+  if (savedTz === undefined) delete process.env.APP_TIMEZONE;
+  else process.env.APP_TIMEZONE = savedTz;
+});
+
+describe('buildDailySummary in IST (Asia/Kolkata)', () => {
+  it('counts a late-night IST interaction on the IST day it happened', () => {
+    process.env.APP_TIMEZONE = 'Asia/Kolkata';
+    const days = buildDailySummary(
+      new Date('2025-12-31T18:30:00.000Z'), // Jan 1, 00:00 IST
+      new Date('2026-01-01T18:29:59.999Z'), // Jan 1, 23:59 IST
+      [new Date('2025-12-31T19:00:00.000Z')], // Jan 1, 00:30 IST (still Dec 31 in UTC)
+      [],
+    );
+    expect(days).toEqual([{ date: '2026-01-01', medicineInteractions: 1, gameSessions: 0, active: true }]);
+  });
+});
 
 describe('buildDailySummary', () => {
   it('returns one row per day in range, even with no activity', () => {

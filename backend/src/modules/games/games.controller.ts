@@ -2,15 +2,9 @@ import type { RequestHandler } from 'express';
 import { resolveElderScope } from '../../common/access/elderScope';
 import type { FamilyService } from '../family/family.service';
 import type { GamesService } from './games.service';
+import { addDays, endOfDay, parseDayKey } from '../../common/utils/dateRange';
 
 const DEFAULT_RANGE_DAYS = 30;
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-function endOfUtcDay(date: Date): Date {
-  return new Date(startOfUtcDay(date).getTime() + 86_400_000 - 1);
-}
 
 export class GamesController {
   constructor(
@@ -42,10 +36,10 @@ export class GamesController {
     try {
       const elderId = await resolveElderScope(req.auth!, req.query.elderId as string | undefined, this.family);
       const now = new Date();
-      const to = req.query.to ? new Date(`${req.query.to as string}T00:00:00.000Z`) : endOfUtcDay(now);
+      const to = req.query.to ? endOfDay(parseDayKey(req.query.to as string)) : endOfDay(now);
       const from = req.query.from
-        ? new Date(`${req.query.from as string}T00:00:00.000Z`)
-        : new Date(startOfUtcDay(now).getTime() - (DEFAULT_RANGE_DAYS - 1) * 86_400_000);
+        ? parseDayKey(req.query.from as string)
+        : addDays(now, -(DEFAULT_RANGE_DAYS - 1));
       const sessions = await this.service.listSessions(elderId, from, to, req.query.gameId as string | undefined);
       res.json({ success: true, sessions });
     } catch (e) {
