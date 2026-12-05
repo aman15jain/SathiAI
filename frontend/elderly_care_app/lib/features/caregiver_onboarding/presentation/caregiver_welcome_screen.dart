@@ -16,10 +16,10 @@ import 'welcome_widgets.dart';
 
 /// Copy that is likely to change (or be sourced from the backend later) without a layout change.
 ///
-/// The statistic below is demo content carried over from the supplied design. It is a
-/// placeholder, not a verified figure — replace it before any production release.
+/// The card shows a true product fact, not a usage statistic: the design's "10,000+ Families
+/// Trust Us" was an unverified placeholder. Only put a number here once it can be verified.
 class CaregiverWelcomeContent {
-  const CaregiverWelcomeContent({this.statValue = '10,000+', this.statLabel = 'Families Trust Us'});
+  const CaregiverWelcomeContent({this.statValue = 'हिन्दी + English', this.statLabel = 'Voice assistant'});
 
   final String statValue;
   final String statLabel;

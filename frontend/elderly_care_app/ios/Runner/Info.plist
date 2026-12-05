@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>With your permission, Sathi reads the health data you choose (such as heart rate, steps and sleep) from Apple Health so you, and family members you choose to share with, can see it. Sathi never writes to Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Sathi does not write to Apple Health.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

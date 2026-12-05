@@ -12,6 +12,10 @@ import { InMemoryUsersRepository } from '../fakes/inMemoryUsers';
 import { InMemoryVoiceRepository } from '../fakes/inMemoryVoice';
 import { FakeAiOrchestratorClient } from '../fakes/fakeAiOrchestratorClient';
 import { RecordingAuditLogger } from '../fakes/recordingAuditLogger';
+import { InMemoryMedicationSafetyRepository } from '../fakes/inMemoryMedicationSafety';
+import { InMemoryWearablesRepository } from '../fakes/inMemoryWearables';
+import { InMemoryCareProvidersRepository } from '../fakes/inMemoryCareProviders';
+import { ClinicalReference } from '../../src/modules/medicationSafety/clinicalReference';
 
 export const testJwtConfig: JwtConfig = {
   accessSecret: 'test-access-secret-please-ignore',
@@ -39,6 +43,9 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
   const voice = new InMemoryVoiceRepository();
   const aiOrchestrator = new FakeAiOrchestratorClient();
   const audit = new RecordingAuditLogger();
+  const medicationSafety = new InMemoryMedicationSafetyRepository();
+  const wearables = new InMemoryWearablesRepository();
+  const careProviders = new InMemoryCareProvidersRepository(auth);
 
   // Mirrors the real PrismaDoseRepository.listActiveSchedules() filter: only active
   // schedules on active (not soft-deleted) medicines.
@@ -70,6 +77,11 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     voiceRepository: voice,
     aiOrchestratorClient: aiOrchestrator,
     internalApiKey: 'test-internal-key',
+    medicationSafetyRepository: medicationSafety,
+    clinicalReference: ClinicalReference.empty(),
+    wearablesRepository: wearables,
+    wearableDemoMode: false,
+    careProvidersRepository: careProviders,
     auditLogger: audit,
     jwt: testJwtConfig,
     reminderConfig: testReminderConfig,
@@ -90,6 +102,9 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     voice,
     aiOrchestrator,
     audit,
+    medicationSafety,
+    wearables,
+    careProviders,
     deps,
   };
 }

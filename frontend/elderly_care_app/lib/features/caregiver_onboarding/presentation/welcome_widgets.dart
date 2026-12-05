@@ -33,10 +33,10 @@ class WelcomeBenefit extends StatelessWidget {
   }
 }
 
-/// Small floating social-proof card ("10,000+ Families Trust Us").
+/// Small floating fact card on the welcome screen (e.g. "हिन्दी + English · Voice assistant").
 ///
-/// [value] and [label] are inputs, not business logic: the figure is demo content from the
-/// design and must be replaced with a real, verifiable number before release.
+/// [value] and [label] are inputs, not business logic: whatever is shown must be true and
+/// verifiable — never an invented usage figure.
 class TrustStatCard extends StatelessWidget {
   const TrustStatCard({super.key, required this.value, required this.label});
 

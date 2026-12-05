@@ -14,8 +14,8 @@ export class MedicinesController {
 
   create: RequestHandler = async (req, res, next) => {
     try {
-      const medicine = await this.service.createMedicine(req.auth!.userId, req.body);
-      res.status(201).json({ success: true, medicine });
+      const { medicine, safety } = await this.service.createMedicine(req.auth!.userId, req.body);
+      res.status(201).json({ success: true, medicine, safety });
     } catch (e) {
       next(e);
     }
@@ -33,8 +33,17 @@ export class MedicinesController {
 
   update: RequestHandler = async (req, res, next) => {
     try {
-      const medicine = await this.service.updateMedicine(req.auth!.userId, req.params.id as string, req.body);
-      res.json({ success: true, medicine });
+      const { medicine, safety } = await this.service.updateMedicine(req.auth!.userId, req.params.id as string, req.body);
+      res.json({ success: true, medicine, safety });
+    } catch (e) {
+      next(e);
+    }
+  };
+
+  updatePrescription: RequestHandler = async (req, res, next) => {
+    try {
+      const { prescription, safety } = await this.service.updatePrescription(req.auth!.userId, req.params.id as string, req.body);
+      res.json({ success: true, prescription, safety });
     } catch (e) {
       next(e);
     }

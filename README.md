@@ -34,7 +34,15 @@ production Docker Compose file (`docker-compose.prod.yml` — no dev defaults, n
 ports, `restart: unless-stopped`), a CI pipeline (`.github/workflows/ci.yml`) that runs all three
 test suites and fails on any failure, `.dockerignore` files for both containers, backend request
 timeouts, a Flutter release build that now fails loudly instead of silently defaulting to a
-development API URL, and a documented (not automated) PostgreSQL backup procedure. See
+development API URL, and a documented (not automated) PostgreSQL backup procedure. Phase 13 upgrades the medicine RAG (hybrid retrieval, citations with source/edition/page,
+confidence, source-conflict detection, guardrails) and adds a deterministic medication safety
+engine with continuous monitoring, side-effect reporting and a licence-gated PDF ingestion
+pipeline — see [docs/medication-safety.md](docs/medication-safety.md). Phase 14 adds smartwatch data via
+Google Health Connect / Apple Health (consented, read-only, caregiver sharing opt-in) and a
+hardware-free local demo mode — see [docs/wearables.md](docs/wearables.md). Phase 15 turns the
+"coming soon" placeholders into working features: Find Care (the family's own care providers, with
+call/WhatsApp), Edit Profile, and a Hindi language option for the elder screens and voice — see
+[docs/find-care-profile-language.md](docs/find-care-profile-language.md). See
 [docs/architecture.md](docs/architecture.md), [docs/ai-architecture.md](docs/ai-architecture.md)
 and [docs/setup.md](docs/setup.md#production-deployment-phase-12) for the full production checklist.
 
@@ -58,4 +66,4 @@ Without Docker, per-service instructions, and **production deployment**:
 
 ## Docs
 
-[Architecture](docs/architecture.md) · [Setup](docs/setup.md) · [API](docs/api.md) · [Database](docs/database.md) · [AI architecture](docs/ai-architecture.md)
+[Architecture](docs/architecture.md) · [Setup](docs/setup.md) · [API](docs/api.md) · [Database](docs/database.md) · [AI architecture](docs/ai-architecture.md) · [Medication safety](docs/medication-safety.md) · [Wearables & demo mode](docs/wearables.md) · [Find Care, profile & Hindi](docs/find-care-profile-language.md)

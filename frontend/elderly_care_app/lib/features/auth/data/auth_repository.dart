@@ -51,6 +51,16 @@ class AuthRepository {
     return res.data!['notifyOnMissedDose'] as bool;
   }
 
+  /// Edit Profile (PATCH /api/users/me). Only the fields passed are sent; an empty [phone]
+  /// clears it. Returns the saved profile.
+  Future<AppUser> updateProfile({String? fullName, String? phone, String? preferredLanguage}) async {
+    final res = await _apiDio.patch<Map<String, dynamic>>(
+      '/api/users/me',
+      data: {'fullName': ?fullName, 'phone': ?phone, 'preferredLanguage': ?preferredLanguage},
+    );
+    return AppUser.fromJson(res.data!);
+  }
+
   Future<void> _saveSession(Map<String, dynamic> body) =>
       _tokenStorage.save(accessToken: body['accessToken'] as String, refreshToken: body['refreshToken'] as String);
 }

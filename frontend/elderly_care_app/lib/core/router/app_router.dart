@@ -8,6 +8,9 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/role_selection_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/care_providers/domain/care_provider.dart';
+import '../../features/care_providers/presentation/care_provider_form_screen.dart';
+import '../../features/care_providers/presentation/care_providers_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_intro_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_welcome_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
@@ -31,6 +34,13 @@ import '../../features/medicines/presentation/medicine_history_screen.dart';
 import '../../features/medicines/presentation/medicines_screen.dart';
 import '../../features/medicines/presentation/todays_schedule_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/medication_safety/presentation/edit_prescription_screen.dart';
+import '../../features/wearables/presentation/metric_history_screen.dart';
+import '../../features/wearables/presentation/wearables_screen.dart';
+import '../../features/medication_safety/presentation/health_profile_screen.dart';
+import '../../features/medication_safety/presentation/medication_safety_screen.dart';
+import '../../features/medication_safety/presentation/report_side_effect_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
 import '../../features/voice/presentation/voice_screen.dart';
@@ -104,6 +114,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => careOnboardingPage(key: state.pageKey, child: const CaregiverIntroScreen()),
       ),
       GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),
+      GoRoute(path: '/profile/edit', builder: (context, state) => const EditProfileScreen()),
+      // Find Care (Phase 15): the elder's own read-only list, and a linked caregiver's managed view.
+      GoRoute(path: '/care-providers', builder: (context, state) => const CareProvidersScreen()),
+      GoRoute(
+        path: '/care-providers/:elderId',
+        builder: (context, state) => CareProvidersScreen(
+          elderId: state.pathParameters['elderId'],
+          elderName: state.extra as String?,
+          initialService: state.uri.queryParameters['service'],
+        ),
+      ),
+      GoRoute(
+        path: '/care-providers/:elderId/add',
+        builder: (context, state) =>
+            CareProviderFormScreen(elderId: state.pathParameters['elderId']!, initialService: state.uri.queryParameters['service']),
+      ),
+      GoRoute(
+        path: '/care-providers/:elderId/edit',
+        builder: (context, state) => CareProviderFormScreen(elderId: state.pathParameters['elderId']!, existing: state.extra as CareProvider?),
+      ),
       // Phase 1 connectivity check, kept reachable for diagnostics.
       GoRoute(path: '/diagnostics', builder: (context, state) => const HealthScreen()),
 
@@ -134,6 +164,37 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/medicines/add', builder: (context, state) => const AddMedicineScreen()),
       GoRoute(path: '/medicines/today', builder: (context, state) => const TodaysScheduleScreen()),
       GoRoute(path: '/medicines/history', builder: (context, state) => const MedicineHistoryScreen()),
+      GoRoute(path: '/medicines/safety', builder: (context, state) => const MedicationSafetyScreen()),
+      GoRoute(path: '/medicines/side-effect', builder: (context, state) => const ReportSideEffectScreen()),
+      GoRoute(path: '/medicines/health-profile', builder: (context, state) => const HealthProfileScreen()),
+      GoRoute(
+        path: '/medicines/:id/prescription',
+        builder: (context, state) => EditPrescriptionScreen(medicine: state.extra as Medicine),
+      ),
+      // Caregiver view of a linked elder (the backend enforces the accepted family link).
+      // Wearables (Phase 14): the elder's own data, and a caregiver's read-only view of a linked elder.
+      GoRoute(path: '/wearables', builder: (context, state) => const WearablesScreen()),
+      GoRoute(
+        path: '/wearables/metric/:metric',
+        builder: (context, state) => MetricHistoryScreen(metric: state.pathParameters['metric']!),
+      ),
+      GoRoute(
+        path: '/wearables/elder/:elderId',
+        builder: (context, state) => WearablesScreen(elderId: state.pathParameters['elderId'], elderName: state.extra as String?),
+      ),
+      GoRoute(
+        path: '/wearables/elder/:elderId/metric/:metric',
+        builder: (context, state) => MetricHistoryScreen(metric: state.pathParameters['metric']!, elderId: state.pathParameters['elderId']),
+      ),
+      GoRoute(
+        path: '/safety/:elderId/medicines/:id',
+        builder: (context, state) =>
+            MedicineDetailsScreen(medicine: state.extra as Medicine, elderId: state.pathParameters['elderId'], readOnly: true),
+      ),
+      GoRoute(
+        path: '/safety/:elderId',
+        builder: (context, state) => MedicationSafetyScreen(elderId: state.pathParameters['elderId'], elderName: state.extra as String?),
+      ),
       GoRoute(
         path: '/medicines/:id',
         builder: (context, state) => MedicineDetailsScreen(medicine: state.extra as Medicine),

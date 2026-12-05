@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from langchain_core.documents import Document
@@ -90,3 +91,46 @@ def build_rag_chain(retriever: BaseRetriever, chat_model: BaseChatModel | None) 
 class RagAnswer:
     text: str
     docs: list[Document]
+
+
+# --- Phase 13: generation from already-selected chunks + deterministic output validation --------
+
+_UNSAFE_CLAIMS = re.compile(
+    r"\b(it is|it's|is completely|is perfectly|definitely) safe\b|\bsafe (for you|to take)\b|\byou can (safely )?(take|double|increase|stop)\b"
+    r"|\b(double|increase|decrease|reduce|stop|skip) (the |your )?(dose|medicine|medication|tablets?)\b",
+    re.I,
+)
+
+
+def validate_generated_answer(answer: str, context: str) -> bool:
+    """A model answer is accepted only if every dose quantity it states appears in the retrieved
+    context, and it makes no safety claim or dosing instruction. Otherwise the caller uses the
+    retrieved text verbatim. The LLM can never introduce a number or approve a dose."""
+    from app.rag.evidence import quantities_mg
+
+    if not answer.strip():
+        return False
+    if not quantities_mg(answer) <= quantities_mg(context):
+        return False
+    return not _UNSAFE_CLAIMS.search(answer)
+
+
+def generate_grounded_answer(question: str, docs: list[Document], chat_model: BaseChatModel | None) -> tuple[str, bool]:
+    """(answer, model_used). Words an answer from exactly `docs`; any model failure or a failed
+    validation returns the retrieved text itself."""
+    extractive = _extractive_answer({"docs": docs})
+    if chat_model is None or not docs:
+        return extractive, False
+    try:
+        text = (_PROMPT | chat_model | StrOutputParser()).invoke(
+            {
+                "context": _format_docs(docs),
+                "medicine": ", ".join(sorted({d.metadata.get("medicine_name", "") for d in docs})),
+                "question": question,
+            }
+        )
+    except Exception:
+        return extractive, False
+    if not validate_generated_answer(text, " ".join(d.page_content for d in docs)):
+        return extractive, False
+    return text.strip(), True

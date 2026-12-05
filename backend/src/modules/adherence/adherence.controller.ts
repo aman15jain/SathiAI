@@ -15,8 +15,8 @@ export class AdherenceController {
 
   markTaken: RequestHandler = async (req, res, next) => {
     try {
-      const dose = await this.service.markTaken(req.auth!.userId, req.params.doseId as string);
-      res.json({ success: true, dose });
+      const { dose, safety } = await this.service.markTaken(req.auth!.userId, req.params.doseId as string);
+      res.json({ success: true, dose, safety });
     } catch (e) {
       next(e);
     }
@@ -24,8 +24,8 @@ export class AdherenceController {
 
   markSkipped: RequestHandler = async (req, res, next) => {
     try {
-      const dose = await this.service.markSkipped(req.auth!.userId, req.params.doseId as string);
-      res.json({ success: true, dose });
+      const { dose, safety } = await this.service.markSkipped(req.auth!.userId, req.params.doseId as string);
+      res.json({ success: true, dose, safety });
     } catch (e) {
       next(e);
     }

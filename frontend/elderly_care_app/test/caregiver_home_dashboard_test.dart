@@ -228,12 +228,13 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Alerts'), findsOneWidget);
   });
 
-  testWidgets('Find Care is a secondary coming-soon section with no fake caregivers', (tester) async {
+  testWidgets('Find Care shows only the family-added providers, with no fake caregivers', (tester) async {
     await _pumpCaregiverHome(tester);
-    await _scrollTo(tester, find.text('Coming soon'));
-    expect(find.text('Find Care'), findsOneWidget);
-    expect(find.text('Need additional professional support?'), findsOneWidget);
+    await _scrollTo(tester, find.text('Find Care'));
+    expect(find.text('Coming soon'), findsNothing);
     expect(find.text('Nursing\nCare'), findsOneWidget);
+    // Nothing saved yet: every service offers "Add", never invented listings.
+    expect(find.bySemanticsLabel('Nursing Care, Add'), findsOneWidget);
     expect(find.textContaining('₹'), findsNothing);
     expect(find.textContaining('reviews'), findsNothing);
   });

@@ -1,6 +1,16 @@
 import { env } from '../../config/env';
 import { AppError } from '../../common/errors/AppError';
-import type { AiAnswer, AiOrchestratorClient } from './ai.types';
+import type { KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
+import type { AiAnswer, AiOrchestratorClient, InformationCitation, MedicineDescriptor, MedicineInformation } from './ai.types';
+
+interface HttpCitation {
+  source_id: string;
+  source_name: string;
+  edition: string | null;
+  page: string | null;
+  section: string | null;
+  verification_status: 'verified' | 'unverified';
+}
 
 interface AgentHttpResponse {
   success: boolean;
@@ -9,6 +19,43 @@ interface AgentHttpResponse {
   language: string;
   sources: string[];
   action: null;
+  citations?: HttpCitation[];
+  confidence?: 'high' | 'medium' | 'low' | null;
+  conflicts?: string[];
+  information?: {
+    matched: boolean;
+    ambiguous: boolean;
+    candidates: string[];
+    matched_entries: { name: string; match_type: string }[];
+    sections: { key: string; title: string; available: boolean; text: string | null; citations: HttpCitation[]; note: string | null }[];
+    confidence: 'high' | 'medium' | 'low';
+    conflicts: string[];
+    disclaimer: string;
+    message: string | null;
+  } | null;
+  side_effect_matches?: {
+    medicine_id: string;
+    symptom_id: string;
+    excerpt: string;
+    citation: HttpCitation;
+  }[];
+}
+
+const UNAVAILABLE = 'The AI assistant is unavailable right now. Please try again shortly.';
+
+function toCitation(c: HttpCitation): InformationCitation {
+  return {
+    sourceId: c.source_id,
+    sourceName: c.source_name,
+    edition: c.edition,
+    page: c.page,
+    section: c.section,
+    verificationStatus: c.verification_status === 'verified' ? 'verified' : 'unverified',
+  };
+}
+
+function descriptorBody(m: MedicineDescriptor) {
+  return { name: m.name, generic_name: m.genericName, brand_name: m.brandName, ingredients: m.ingredients };
 }
 
 /** Node -> Python only; never called from Flutter. Mirrors `HttpAiClient` (services/aiClient.ts). */
@@ -19,7 +66,7 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
     private readonly apiKey = env.AI_SERVICE_API_KEY,
   ) {}
 
-  private async respond(body: Record<string, unknown>): Promise<AiAnswer> {
+  private async call(body: Record<string, unknown>): Promise<AgentHttpResponse> {
     let res: Response;
     try {
       res = await fetch(new URL('/agents/respond', this.baseUrl), {
@@ -29,11 +76,25 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch {
-      throw AppError.serviceUnavailable('The AI assistant is unavailable right now. Please try again shortly.');
+      throw AppError.serviceUnavailable(UNAVAILABLE);
     }
-    if (!res.ok) throw AppError.serviceUnavailable('The AI assistant is unavailable right now. Please try again shortly.');
-    const data = (await res.json()) as AgentHttpResponse;
-    return { type: data.type, response: data.response, language: data.language, sources: data.sources, action: null };
+    if (!res.ok) throw AppError.serviceUnavailable(UNAVAILABLE);
+    return (await res.json()) as AgentHttpResponse;
+  }
+
+  private async respond(body: Record<string, unknown>): Promise<AiAnswer> {
+    const data = await this.call(body);
+    // `action` is forced to null whatever the service returned: agents can never trigger actions.
+    return {
+      type: 'information',
+      response: data.response,
+      language: data.language,
+      sources: data.sources,
+      action: null,
+      citations: (data.citations ?? []).map(toCitation),
+      confidence: data.confidence ?? null,
+      conflicts: data.conflicts ?? [],
+    };
   }
 
   askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
@@ -41,10 +102,62 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
   }
 
   askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
-    return this.respond({ elder_id: elderId, mode: "general_question", query, language });
+    return this.respond({ elder_id: elderId, mode: 'general_question', query, language });
   }
 
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer> {
     return this.respond({ elder_id: elderId, mode: 'caregiver_insight', language });
   }
+
+  async getMedicineInformation(elderId: string, medicine: MedicineDescriptor, language: string): Promise<MedicineInformation> {
+    const data = await this.call({ elder_id: elderId, mode: 'medicine_information', medicine: descriptorBody(medicine), language });
+    const info = data.information;
+    if (!info) throw AppError.serviceUnavailable(UNAVAILABLE);
+    return {
+      matched: info.matched,
+      ambiguous: info.ambiguous,
+      candidates: info.candidates,
+      matchedEntries: info.matched_entries.map((e) => ({ name: e.name, matchType: e.match_type })),
+      sections: info.sections.map((s) => ({ ...s, citations: s.citations.map(toCitation) })),
+      confidence: info.confidence,
+      conflicts: info.conflicts,
+      disclaimer: info.disclaimer,
+      message: info.message,
+    };
+  }
+
+  async findSideEffectMentions(
+    elderId: string,
+    medicines: (MedicineDescriptor & { id: string })[],
+    symptoms: { id: string; label: string; synonyms: string[] }[],
+  ): Promise<KnowledgeSideEffectMatch[]> {
+    const data = await this.call({
+      elder_id: elderId,
+      mode: 'side_effect_lookup',
+      medicines: medicines.map((m) => ({ id: m.id, ...descriptorBody(m) })),
+      symptoms,
+      language: 'en',
+    });
+    return (data.side_effect_matches ?? []).map((m) => ({
+      medicineId: m.medicine_id,
+      symptomId: m.symptom_id,
+      excerpt: m.excerpt,
+      sourceName: m.citation.source_name,
+      edition: m.citation.edition,
+      page: m.citation.page,
+      section: m.citation.section,
+      verificationStatus: m.citation.verification_status === 'verified' ? 'verified' : 'unverified',
+    }));
+  }
+}
+
+/** Adapts the orchestrator client to the safety module's optional knowledge lookup. */
+export function sideEffectKnowledgeFrom(client: AiOrchestratorClient) {
+  return {
+    findDocumentedSideEffects: (
+      elderId: string,
+      medicines: { id: string; name: string; genericName: string | null; brandName: string | null; ingredients: string[] }[],
+      symptoms: { id: string; label: string; synonyms: string[] }[],
+    ) => client.findSideEffectMentions(elderId, medicines, symptoms),
+  };
 }

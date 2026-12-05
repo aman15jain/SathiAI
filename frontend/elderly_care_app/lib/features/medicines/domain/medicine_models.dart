@@ -17,8 +17,93 @@ DoseStatus doseStatusFromString(String value) {
   }
 }
 
+/// One active ingredient as printed on the strip/label (amount per tablet/capsule/ml).
+class MedicineIngredient {
+  const MedicineIngredient({required this.name, this.strengthAmount, this.strengthUnit});
+
+  final String name;
+  final double? strengthAmount;
+  final String? strengthUnit;
+
+  String get label => strengthAmount == null ? name : '$name ${_trim(strengthAmount!)} ${strengthUnit ?? ''}'.trim();
+
+  factory MedicineIngredient.fromJson(Map<String, dynamic> json) => MedicineIngredient(
+    name: json['name'] as String,
+    strengthAmount: (json['strengthAmount'] as num?)?.toDouble(),
+    strengthUnit: json['strengthUnit'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {'name': name, 'strengthAmount': ?strengthAmount, 'strengthUnit': ?strengthUnit};
+}
+
+String _trim(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+/// What the prescriber wrote, recorded separately from what is taken so the backend can compare
+/// them. Every field is optional: unknown stays null (it is never guessed).
+class MedicinePrescription {
+  const MedicinePrescription({
+    this.prescribedName,
+    this.prescribedStrengthAmount,
+    this.prescribedStrengthUnit,
+    this.unitsPerDose,
+    this.timesPerDay,
+    this.maxUnitsPerDay,
+    this.prescriberName,
+    this.prescribedOn,
+    this.notes,
+  });
+
+  final String? prescribedName;
+  final double? prescribedStrengthAmount;
+  final String? prescribedStrengthUnit;
+  final double? unitsPerDose;
+  final int? timesPerDay;
+  final double? maxUnitsPerDay;
+  final String? prescriberName;
+
+  /// "YYYY-MM-DD".
+  final String? prescribedOn;
+  final String? notes;
+
+  factory MedicinePrescription.fromJson(Map<String, dynamic> json) => MedicinePrescription(
+    prescribedName: json['prescribedName'] as String?,
+    prescribedStrengthAmount: (json['prescribedStrengthAmount'] as num?)?.toDouble(),
+    prescribedStrengthUnit: json['prescribedStrengthUnit'] as String?,
+    unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble(),
+    timesPerDay: json['timesPerDay'] as int?,
+    maxUnitsPerDay: (json['maxUnitsPerDay'] as num?)?.toDouble(),
+    prescriberName: json['prescriberName'] as String?,
+    prescribedOn: (json['prescribedOn'] as String?)?.substring(0, 10),
+    notes: json['notes'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'prescribedName': prescribedName,
+    'prescribedStrengthAmount': prescribedStrengthAmount,
+    'prescribedStrengthUnit': prescribedStrengthUnit,
+    'unitsPerDose': unitsPerDose,
+    'timesPerDay': timesPerDay,
+    'maxUnitsPerDay': maxUnitsPerDay,
+    'prescriberName': prescriberName,
+    'prescribedOn': prescribedOn,
+    'notes': notes,
+  };
+}
+
 class Medicine {
-  const Medicine({required this.id, required this.name, required this.dosage, required this.isActive, this.instructions});
+  const Medicine({
+    required this.id,
+    required this.name,
+    required this.dosage,
+    required this.isActive,
+    this.instructions,
+    this.genericName,
+    this.brandName,
+    this.doseUnit,
+    this.unitsPerDose,
+    this.ingredients = const [],
+    this.prescription,
+  });
 
   final String id;
   final String name;
@@ -26,12 +111,26 @@ class Medicine {
   final String? instructions;
   final bool isActive;
 
+  // Phase 13: optional structured details (null / empty = not recorded).
+  final String? genericName;
+  final String? brandName;
+  final String? doseUnit;
+  final double? unitsPerDose;
+  final List<MedicineIngredient> ingredients;
+  final MedicinePrescription? prescription;
+
   factory Medicine.fromJson(Map<String, dynamic> json) => Medicine(
     id: json['id'] as String,
     name: json['name'] as String,
     dosage: json['dosage'] as String,
     instructions: json['instructions'] as String?,
     isActive: json['isActive'] as bool,
+    genericName: json['genericName'] as String?,
+    brandName: json['brandName'] as String?,
+    doseUnit: json['doseUnit'] as String?,
+    unitsPerDose: (json['unitsPerDose'] as num?)?.toDouble(),
+    ingredients: ((json['ingredients'] as List?) ?? const []).map((e) => MedicineIngredient.fromJson(e as Map<String, dynamic>)).toList(),
+    prescription: json['prescription'] == null ? null : MedicinePrescription.fromJson(json['prescription'] as Map<String, dynamic>),
   );
 }
 

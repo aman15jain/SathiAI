@@ -397,3 +397,20 @@ in [docs/setup.md](setup.md#production-deployment-phase-12).
 `createApp(deps)` takes its dependencies (DB ping, AI client) as arguments so tests inject fakes and no
 test needs a database. Controllers only translate HTTP; logic lives in services. Errors flow to a single
 `errorHandler` that returns `{ success:false, error:{code,message} }` and hides internals.
+
+## Medication safety (Phase 13)
+
+Deterministic safety rules live in Node (`modules/medicationSafety`): a pure engine
+(`safetyRules.ts`) compares each elder's recorded medicines, composition, prescriptions,
+confirmed doses, allergies and health profile with the prescription and with VERIFIED clinical
+reference data (`backend/data/clinical-reference.json`, ships empty). Medicine/adherence/missed-dose
+services call a `MedicationMonitor` hook after every change; a periodic review job runs too. A
+monitoring failure never blocks the user's action. Python only retrieves and words knowledge-base
+text. Full details: [medication-safety.md](medication-safety.md).
+
+## Wearables (Phase 14)
+
+Flutter reads Health Connect / Apple Health through the `health` package (only after consent,
+READ only) and uploads to `/api/wearables`; Node validates units/permissions, deduplicates and
+owns all storage. Demo mode (`WEARABLE_DEMO_MODE`) serves synthetic, labelled data and can never
+be enabled in production. Details: [wearables.md](wearables.md).

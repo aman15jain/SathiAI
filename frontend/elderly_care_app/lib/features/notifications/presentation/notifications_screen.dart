@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/errors/app_failure.dart';
@@ -85,7 +86,7 @@ class _NotificationCard extends ConsumerWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(color: sos ? const Color(0xFFFDECEA) : CareColors.accentWarmSoft, borderRadius: BorderRadius.circular(16)),
-                  child: Icon(sos ? Icons.sos : Icons.medication_outlined, size: 26, color: sos ? const Color(0xFFC62828) : CareColors.accentWarm),
+                  child: Icon(sos ? Icons.sos : (notification.type == AppNotificationType.medicationSafety ? Icons.health_and_safety_outlined : Icons.medication_outlined), size: 26, color: sos ? const Color(0xFFC62828) : CareColors.accentWarm),
                 ),
                 if (unread)
                   Positioned(
@@ -113,6 +114,12 @@ class _NotificationCard extends ConsumerWidget {
                   Text(notification.body, style: CareText.cardBody.copyWith(fontSize: 15.5)),
                   const SizedBox(height: 6),
                   Text(time, style: const TextStyle(fontSize: 13.5, color: CareColors.textMuted)),
+                  if (notification.type == AppNotificationType.medicationSafety && notification.elderId != null)
+                    TextButton.icon(
+                      onPressed: () => context.push('/safety/${notification.elderId}'),
+                      icon: const Icon(Icons.health_and_safety_outlined),
+                      label: const Text('View safety report'),
+                    ),
                 ],
               ),
             ),

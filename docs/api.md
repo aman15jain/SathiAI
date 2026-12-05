@@ -62,8 +62,13 @@ Session response shape:
 ## Users
 
 ### GET /api/users/me
-Requires `Authorization: Bearer <accessToken>`. Returns `{ id, email, role, preferredLanguage, fullName, notifyOnMissedDose? }`.
-`notifyOnMissedDose` is present (default `true`) only for a `CAREGIVER` account.
+Requires `Authorization: Bearer <accessToken>`. Returns `{ id, email, role, preferredLanguage, fullName, phone, notifyOnMissedDose? }`.
+`notifyOnMissedDose` is present (default `true`) only for a `CAREGIVER` account; `phone` is `null` until set.
+
+### PATCH /api/users/me (Phase 15, Edit Profile)
+Both roles, own account. Body: any of `{ fullName, phone, preferredLanguage }` (`preferredLanguage`
+is `en` or `hi`; `phone: ''` or `null` clears it; other fields → 400). Returns the same shape as
+GET. See [find-care-profile-language.md](find-care-profile-language.md).
 
 ### PATCH /api/users/me/notification-preferences
 **CAREGIVER-only** (Phase 10). Body `{ notifyOnMissedDose: boolean }` → `{ success: true, notifyOnMissedDose }`.
@@ -288,3 +293,48 @@ its own authorization.
 
 - **GET /internal/elders/:elderId/medicine-context** — `{ medicines: [{name, dosage, instructions}], adherence }` (30-day window).
 - **GET /internal/elders/:elderId/caregiver-insight-context** — `{ adherence, activity: {daysInRange, activeDays, medicineInteractionDays, gameSessionDays}, activeEmergency }` (30-day adherence, 7-day activity).
+
+## Medication safety (Phase 13)
+
+All routes require a bearer token. Reads accept `?elderId=` and use `resolveElderScope` (elder =
+self, caregiver = ACCEPTED link). Writes to the elder's own health data are ELDER-only. Concern
+actions by id return 404 for anything the caller can't see.
+
+- **POST/PATCH /api/medicines** also accept optional `genericName`, `brandName`, `doseUnit`,
+  `unitsPerDose`, `ingredients: [{ name, strengthAmount?, strengthUnit? }]`; responses include
+  `safety` (the check that ran after saving, or null if it couldn't run).
+- **PUT /api/medicines/:id/prescription** (ELDER) — `{ prescribedName?, prescribedStrengthAmount?,
+  prescribedStrengthUnit?, unitsPerDose?, timesPerDay?, maxUnitsPerDay?, prescriberName?,
+  prescribedOn? (YYYY-MM-DD), notes? }` → `{ prescription, safety }`.
+- **POST /api/adherence/:doseId/taken|skipped** responses now include `safety`.
+- **GET /api/medication-safety/summary** → `{ status, statusLabel, caveat, openConcerns, coverage,
+  tracking, lastCheckedAt, reference }`. `status` ∈ URGENT | CONCERNS_FOUND | INCOMPLETE |
+  NO_ISSUES_DETECTED (no "safe" value).
+- **POST /api/medication-safety/check** — run a check now.
+- **GET /api/medication-safety/concerns** `?includeResolved=`;
+  **POST /api/medication-safety/concerns/:id/acknowledge**; **POST …/:id/resolve** `{ note? }`.
+- **GET /api/medication-safety/timeline** `?from=&to=` (≤ 31 days, default 7).
+- **GET /api/medication-safety/medicines/:id** — prescription comparison, status, concerns.
+- **GET /api/medication-safety/medicines/:id/information** — cited knowledge-base sections
+  (503 if the AI service is down; the overview above is unaffected).
+- **POST /api/medication-safety/side-effects** (ELDER) `{ description, channel? }` → 201
+  `{ isEmergency, emergency: { matched, instructions } | null, symptoms, associations,
+  knowledgeLookup, message, caveat }`. Emergency detection runs first; for emergencies no AI call
+  is made. **GET** lists recent reports.
+- **GET/PUT /api/medication-safety/health-profile** `{ dateOfBirth?, kidneyFunction?,
+  liverFunction?, noKnownAllergies? }`; **POST /api/medication-safety/allergies**
+  `{ substance, reaction? }`; **DELETE /api/medication-safety/allergies/:id**.
+
+## Care providers / Find Care (Phase 15)
+
+`/api/care-providers`: GET (elder's own list, or `?elderId=` for a linked caregiver), POST / PATCH
+`/:id` / DELETE `/:id` (caregivers with an ACCEPTED link only). The family's own providers —
+SathiAI never lists, rates or books anyone. Details:
+[find-care-profile-language.md](find-care-profile-language.md#api-apicare-providers-bearer-token).
+
+## Wearables (Phase 14)
+
+See [wearables.md](wearables.md#api-apiwearables-bearer-token) for `/api/wearables`
+(status, summary, metric history, sharing, connect/disconnect, sync, sync-failure and the
+demo-mode-only `/demo/*` routes). Caregiver reads need an ACCEPTED link **and** the elder's
+sharing switch.

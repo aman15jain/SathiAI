@@ -3,11 +3,69 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class MedicineDescriptor(BaseModel):
+    """What Node tells us about one of the elder's medicines: names only, no personal data."""
+
+    id: str | None = Field(default=None, max_length=64)
+    name: str = Field(max_length=160)
+    generic_name: str | None = Field(default=None, max_length=160)
+    brand_name: str | None = Field(default=None, max_length=160)
+    ingredients: list[str] = Field(default_factory=list, max_length=10)
+
+
+class SymptomTerm(BaseModel):
+    id: str = Field(max_length=40)
+    label: str = Field(max_length=80)
+    synonyms: list[str] = Field(default_factory=list, max_length=20)
+
+
 class AgentRequest(BaseModel):
     elder_id: str
-    mode: Literal["medicine_query", "caregiver_insight", "general_question"]
+    mode: Literal["medicine_query", "caregiver_insight", "general_question", "medicine_information", "side_effect_lookup"]
     query: str | None = None
     language: str = "en"
+    #: medicine_information mode.
+    medicine: MedicineDescriptor | None = None
+    #: side_effect_lookup mode.
+    medicines: list[MedicineDescriptor] = Field(default_factory=list, max_length=30)
+    symptoms: list[SymptomTerm] = Field(default_factory=list, max_length=20)
+
+
+class Citation(BaseModel):
+    source_id: str
+    source_name: str
+    edition: str | None = None
+    page: str | None = None
+    section: str | None = None
+    verification_status: Literal["verified", "unverified"]
+
+
+class InformationSection(BaseModel):
+    key: str
+    title: str
+    available: bool
+    text: str | None = None
+    citations: list[Citation] = Field(default_factory=list)
+    note: str | None = None
+
+
+class MedicineInformation(BaseModel):
+    matched: bool
+    ambiguous: bool = False
+    candidates: list[str] = Field(default_factory=list)
+    matched_entries: list[dict] = Field(default_factory=list)
+    sections: list[InformationSection] = Field(default_factory=list)
+    confidence: Literal["high", "medium", "low"]
+    conflicts: list[str] = Field(default_factory=list)
+    disclaimer: str
+    message: str | None = None
+
+
+class SideEffectMatch(BaseModel):
+    medicine_id: str
+    symptom_id: str
+    excerpt: str
+    citation: Citation
 
 
 class AgentResponse(BaseModel):
@@ -16,5 +74,12 @@ class AgentResponse(BaseModel):
     response: str
     language: str
     sources: list[str] = Field(default_factory=list)
-    # Phase 8 agents are read-only: they never produce an action for Flutter to execute.
+    # Agents are read-only: they never produce an action for Flutter to execute. Typed `None`, not
+    # Optional[Action], so no code path — and no prompt — can set it.
     action: None = None
+    # Phase 13 (all optional / additive):
+    citations: list[Citation] = Field(default_factory=list)
+    confidence: Literal["high", "medium", "low"] | None = None
+    conflicts: list[str] = Field(default_factory=list)
+    information: MedicineInformation | None = None
+    side_effect_matches: list[SideEffectMatch] = Field(default_factory=list)

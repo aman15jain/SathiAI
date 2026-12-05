@@ -6,9 +6,11 @@ import '../../../shared/widgets/care/care_states.dart';
 import '../../../shared/widgets/care/care_pill.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../../../shared/widgets/loading_view.dart';
 import '../application/medicines_providers.dart';
+import '../../medication_safety/application/medication_safety_providers.dart';
 import '../data/medicines_repository.dart';
 import '../domain/dose_window.dart';
 import '../domain/medicine_models.dart';
@@ -20,9 +22,10 @@ class TodaysScheduleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final schedule = ref.watch(todayScheduleProvider);
     final freshness = ref.watch(scheduleFreshnessProvider);
+    final s = AppStrings.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Today's Schedule")),
+      appBar: AppBar(title: Text(s.todaysSchedule)),
       body: SafeArea(
         child: schedule.when(
           loading: () => const LoadingView(),
@@ -32,11 +35,7 @@ class TodaysScheduleScreen extends ConsumerWidget {
               if (freshness.fromCache) _CachedDataNotice(cachedAt: freshness.cachedAt),
               Expanded(
                 child: views.isEmpty
-                    ? const CareEmptyState(
-                        icon: Icons.event_available,
-                        title: 'No medicines scheduled for today.',
-                        message: 'Medicines you add with a schedule will show up here each day.',
-                      )
+                    ? CareEmptyState(icon: Icons.event_available, title: s.noMedsToday, message: s.noMedsTodayHint)
                     : RefreshIndicator(
                         onRefresh: () async => ref.invalidate(todayScheduleProvider),
                         child: ListView.separated(
@@ -61,10 +60,9 @@ class _CachedDataNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final when = cachedAt == null ? '' : ' (saved ${DateFormat.jm().format(cachedAt!)})';
     return CareInfoBanner(
       icon: Icons.cloud_off,
-      message: "Showing saved schedule from before you went offline$when. Pull down to refresh once you're back online.",
+      message: AppStrings.of(context).cachedScheduleNotice(cachedAt == null ? null : DateFormat.jm().format(cachedAt!)),
     );
   }
 }
@@ -87,6 +85,7 @@ class _DoseCardState extends ConsumerState<_DoseCard> {
       ref.invalidate(todayDosesProvider);
       ref.invalidate(nextDosesProvider);
       ref.invalidate(adherenceSummaryProvider);
+      refreshMedicationSafety(ref);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.fromError(e).message)));
     } finally {
@@ -106,6 +105,7 @@ class _DoseCardState extends ConsumerState<_DoseCard> {
     final canRespond = !_isSubmitting && dose.canRespond(now);
 
     final text = Theme.of(context).textTheme;
+    final s = AppStrings.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -135,13 +135,13 @@ class _DoseCardState extends ConsumerState<_DoseCard> {
               if (window == DoseWindow.upcoming)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('You can mark this from ${DateFormat.jm().format(doseOpensAt(dose.scheduledFor))}.', style: text.bodyMedium),
+                  child: Text(s.canMarkFrom(DateFormat.jm().format(doseOpensAt(dose.scheduledFor))), style: text.bodyMedium),
                 ),
               if (window == DoseWindow.late)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Late. Taking it now is recorded as taken late.',
+                    s.lateTakingNow,
                     style: text.bodyMedium?.copyWith(color: CareColors.warning, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -151,7 +151,7 @@ class _DoseCardState extends ConsumerState<_DoseCard> {
                     child: FilledButton.icon(
                       onPressed: canRespond ? () => _respond(repo.markTaken) : null,
                       icon: const Icon(Icons.check),
-                      label: const Text('Take'),
+                      label: Text(s.take),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -159,7 +159,7 @@ class _DoseCardState extends ConsumerState<_DoseCard> {
                     child: OutlinedButton.icon(
                       onPressed: canRespond ? () => _respond(repo.markSkipped) : null,
                       icon: const Icon(Icons.close),
-                      label: const Text('Skip'),
+                      label: Text(s.skip),
                     ),
                   ),
                 ],
@@ -179,13 +179,14 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final (label, fg, bg, icon) = switch (status) {
-      DoseStatus.taken when takenLate => ('Taken late', CareColors.warning, CareColors.warningSoft, Icons.history),
-      DoseStatus.taken => ('Taken', CareColors.success, CareColors.successSoft, Icons.check_circle),
-      DoseStatus.skipped => ('Skipped', CareColors.warning, CareColors.warningSoft, Icons.remove_circle),
-      DoseStatus.missed => ('Missed', CareColors.danger, CareColors.dangerSoft, Icons.cancel),
-      DoseStatus.reminded => ('Due', CareColors.info, CareColors.infoSoft, Icons.notifications_active),
-      DoseStatus.scheduled => ('Upcoming', CareColors.neutral, CareColors.neutralSoft, Icons.schedule),
+      DoseStatus.taken when takenLate => (s.statusTakenLate, CareColors.warning, CareColors.warningSoft, Icons.history),
+      DoseStatus.taken => (s.statusTaken, CareColors.success, CareColors.successSoft, Icons.check_circle),
+      DoseStatus.skipped => (s.statusSkipped, CareColors.warning, CareColors.warningSoft, Icons.remove_circle),
+      DoseStatus.missed => (s.statusMissed, CareColors.danger, CareColors.dangerSoft, Icons.cancel),
+      DoseStatus.reminded => (s.statusDue, CareColors.info, CareColors.infoSoft, Icons.notifications_active),
+      DoseStatus.scheduled => (s.statusUpcoming, CareColors.neutral, CareColors.neutralSoft, Icons.schedule),
     };
     return CareStatusPill(label: label, foreground: fg, background: bg, icon: icon);
   }

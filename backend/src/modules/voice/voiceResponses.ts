@@ -13,6 +13,7 @@ export interface ResponseBuilders {
   sosConfirm(): string;
   unknown(): string;
   medicineLookupUnavailable(): string;
+  sideEffectRecordFailed(): string;
 }
 
 const EN: ResponseBuilders = {
@@ -34,6 +35,8 @@ const EN: ResponseBuilders = {
   sosConfirm: () => "I'm opening the emergency screen so you can confirm you need help.",
   unknown: () => "I'm sorry, I didn't understand that. You can try asking about your medicines, your activity, or say 'call' followed by a contact's name.",
   medicineLookupUnavailable: () => "I'm unable to look up that medicine information right now. Please try again.",
+  sideEffectRecordFailed: () =>
+    "I couldn't save that right now. Please tell a family member or your doctor how you feel. If it gets worse, call 112.",
 };
 
 const HI: Partial<ResponseBuilders> = {

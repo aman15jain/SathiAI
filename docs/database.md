@@ -74,3 +74,32 @@ manual `pg_dump`/`pg_restore` commands) and the migration-precaution rule (alway
 
 UUID primary keys, `created_at`/`updated_at`, enums for roles and statuses, foreign keys with indexes,
 snake_case table names via `@@map`.
+
+## Phase 13: medication safety (migration `20261203000000_medication_safety`, additive only)
+
+| Table / change | Purpose |
+|---|---|
+| `medicines` + `generic_name`, `brand_name`, `dose_unit`, `units_per_dose` (nullable) | Structured identity of a medicine. |
+| `medicine_ingredients` | Composition from the strip (amount per dose unit). |
+| `medicine_prescriptions` | What the prescriber wrote, 1:1 with a medicine. |
+| `elder_health_profiles` | Date of birth, kidney/liver function (`UNKNOWN` default), "no known allergies". |
+| `elder_allergies` | Recorded allergies. |
+| `medication_concerns` | Findings of the deterministic engine; `fingerprint` dedupes across checks. |
+| `medication_safety_checks` | One row per check run (trigger, status, coverage) — the monitoring timeline. |
+| `side_effect_reports` | Reported symptoms, emergency flag, possible associations. |
+
+New enum values: `NotificationType.MEDICATION_SAFETY`, `VoiceIntentType.SIDE_EFFECT_REPORT`, and
+seven `AuditAction` values. Apply with `npx prisma migrate deploy` (back up first).
+
+## Phase 14: wearables (migration `20261204000000_wearables`, additive only)
+
+`wearable_connections`, `elder_wearable_settings`, `health_records` (with `origin` REAL|DEMO and a
+unique `(elder_id, origin, dedupe_key)`) — see [wearables.md](wearables.md#database-migration-20261204000000_wearables-additive).
+
+## Phase 15: profile phone + care providers (migration `20261205000000_profile_care_providers`, additive only)
+
+New enum `CareServiceType`, new table `care_providers` (elder FK cascade, `added_by_id` FK set
+null), nullable `phone` on `elder_profiles` / `caregiver_profiles`, four new `AuditAction` values
+(`PROFILE_UPDATED`, `CARE_PROVIDER_ADDED/UPDATED/REMOVED`). Applied to the local demo database
+only so far — back up before `npx prisma migrate deploy` on Supabase. See
+[find-care-profile-language.md](find-care-profile-language.md).

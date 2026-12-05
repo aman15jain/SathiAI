@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { FullProfile, NotificationPreferences, UsersRepository } from './users.types';
+import type { FullProfile, NotificationPreferences, UpdateProfileInput, UsersRepository } from './users.types';
 
 export class PrismaUsersRepository implements UsersRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -16,6 +16,7 @@ export class PrismaUsersRepository implements UsersRepository {
       role: user.role,
       preferredLanguage: user.preferredLanguage,
       fullName: user.elderProfile?.fullName ?? user.caregiverProfile?.fullName ?? null,
+      phone: user.elderProfile?.phone ?? user.caregiverProfile?.phone ?? null,
       notifyOnMissedDose: user.caregiverProfile?.notifyOnMissedDose,
     };
   }
@@ -34,5 +35,22 @@ export class PrismaUsersRepository implements UsersRepository {
       select: { notifyOnMissedDose: true },
     });
     return { notifyOnMissedDose: updated.notifyOnMissedDose };
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<void> {
+    const profileData = {
+      ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone } : {}),
+    };
+    await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+      if (!user) return;
+      if (input.preferredLanguage !== undefined) {
+        await tx.user.update({ where: { id: userId }, data: { preferredLanguage: input.preferredLanguage } });
+      }
+      if (Object.keys(profileData).length === 0) return;
+      if (user.role === 'ELDER') await tx.elderProfile.updateMany({ where: { userId }, data: profileData });
+      if (user.role === 'CAREGIVER') await tx.caregiverProfile.updateMany({ where: { userId }, data: profileData });
+    });
   }
 }

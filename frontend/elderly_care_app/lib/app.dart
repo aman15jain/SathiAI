@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/l10n/app_strings.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/care_theme.dart';
 import 'features/auth/application/auth_controller.dart';
@@ -18,7 +19,16 @@ class ElderlyCareApp extends ConsumerWidget {
     // comfort sizing (larger type, 64dp buttons).
     final auth = ref.watch(authControllerProvider);
     final isElder = auth is AuthAuthenticated && auth.user.role == AppRole.elder;
+    // The signed-in user's language (Settings / Edit Profile); English before sign-in.
+    final locale = appLocaleFor(auth is AuthAuthenticated ? auth.user.preferredLanguage : null);
 
-    return MaterialApp.router(title: 'Sathi', theme: isElder ? _comfortTheme : _standardTheme, routerConfig: ref.watch(appRouterProvider));
+    return MaterialApp.router(
+      title: 'Sathi',
+      theme: isElder ? _comfortTheme : _standardTheme,
+      routerConfig: ref.watch(appRouterProvider),
+      locale: locale,
+      supportedLocales: AppStrings.supportedLocales,
+      localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+    );
   }
 }

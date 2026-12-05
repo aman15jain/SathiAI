@@ -21,6 +21,8 @@ RUN npm install --no-save prisma@^6
 COPY prisma ./prisma
 RUN npx prisma generate
 COPY --from=build /app/dist ./dist
+# Phase 13: verified clinical reference data (read at start-up via CLINICAL_REFERENCE_PATH).
+COPY data ./data
 USER node
 EXPOSE 4000
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]

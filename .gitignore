@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.demo.example
 *.pem
 *.key
 *.p12
@@ -56,3 +57,10 @@ desktop.ini
 
 # --- AI assistant local state ---
 .claude/
+
+# Copyrighted National Formulary of India PDF (IPC permission pending) — never commit.
+*NFI*.pdf
+NATIONAL_FORMULARY*.pdf
+
+# Local wearable demo database (npm run demo:db)
+.demo-db/

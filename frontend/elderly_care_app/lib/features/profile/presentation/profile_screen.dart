@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/app_user.dart';
@@ -15,7 +16,7 @@ class ProfileScreen extends ConsumerWidget {
     final user = authState is AuthAuthenticated ? authState.user : null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: Text(AppStrings.of(context).navProfile)),
       body: SafeArea(child: user == null ? const SizedBox.shrink() : _SathiProfile(user: user)),
     );
   }
@@ -28,8 +29,9 @@ class _SathiProfile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final initial = user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : '?';
-    final role = user.role == AppRole.elder ? 'Elder' : 'Caregiver';
+    final role = user.role == AppRole.elder ? s.roleElder : s.roleCaregiver;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(CareSpacing.screenH - 4, CareSpacing.sm, CareSpacing.screenH - 4, CareSpacing.xl),
@@ -78,24 +80,32 @@ class _SathiProfile extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: CareSpacing.xl),
-        const _GroupLabel('Account'),
+        const SizedBox(height: CareSpacing.md),
+        OutlinedButton.icon(
+          onPressed: () => context.push('/profile/edit'),
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(s.editProfile),
+        ),
+        const SizedBox(height: CareSpacing.lg),
+        _GroupLabel(s.account),
         Card(
           child: Column(
             children: [
-              ListTile(leading: const Icon(Icons.email_outlined), title: const Text('Email'), subtitle: Text(user.email)),
+              ListTile(leading: const Icon(Icons.email_outlined), title: Text(s.email), subtitle: Text(user.email)),
               const Divider(height: 1, indent: CareSpacing.lg, endIndent: CareSpacing.lg),
-              ListTile(leading: const Icon(Icons.language), title: const Text('Language'), subtitle: Text(user.preferredLanguage.toUpperCase())),
+              ListTile(leading: const Icon(Icons.phone_outlined), title: Text(s.phone), subtitle: Text(user.phone ?? s.notAdded)),
+              const Divider(height: 1, indent: CareSpacing.lg, endIndent: CareSpacing.lg),
+              ListTile(leading: const Icon(Icons.language), title: Text(s.language), subtitle: Text(languageLabel(user.preferredLanguage))),
             ],
           ),
         ),
         const SizedBox(height: CareSpacing.lg),
-        const _GroupLabel('Preferences'),
+        _GroupLabel(s.preferences),
         Card(
           child: ListTile(
             leading: const Icon(Icons.settings_outlined),
-            title: const Text('Settings'),
-            subtitle: const Text('Alerts, language and sign out'),
+            title: Text(s.settings),
+            subtitle: Text(s.settingsSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/settings'),
           ),

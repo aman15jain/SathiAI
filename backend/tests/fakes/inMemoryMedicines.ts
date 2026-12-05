@@ -1,13 +1,30 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeSubstance } from '../../src/modules/medicationSafety/normalize';
 import type {
   CreateMedicineInput,
   CreateScheduleInput,
+  IngredientInput,
+  MedicineIngredientRecord,
+  MedicinePrescriptionRecord,
   MedicineRecord,
   MedicinesRepository,
   MedicineScheduleRecord,
+  PrescriptionInput,
   UpdateMedicineInput,
   UpdateScheduleInput,
 } from '../../src/modules/medicines/medicines.types';
+
+function toIngredients(medicineId: string, inputs: IngredientInput[]): MedicineIngredientRecord[] {
+  return inputs.map((i) => ({
+    id: randomUUID(),
+    medicineId,
+    name: i.name,
+    normalizedName: normalizeSubstance(i.name),
+    strengthAmount: i.strengthAmount ?? null,
+    strengthUnit: i.strengthUnit ?? null,
+    createdAt: new Date(),
+  }));
+}
 
 export class InMemoryMedicinesRepository implements MedicinesRepository {
   readonly medicines = new Map<string, MedicineRecord>();
@@ -15,15 +32,22 @@ export class InMemoryMedicinesRepository implements MedicinesRepository {
 
   async createMedicine(input: CreateMedicineInput): Promise<MedicineRecord> {
     const now = new Date();
+    const id = randomUUID();
     const medicine: MedicineRecord = {
-      id: randomUUID(),
+      id,
       elderId: input.elderId,
       name: input.name,
       dosage: input.dosage,
       instructions: input.instructions ?? null,
+      genericName: input.genericName ?? null,
+      brandName: input.brandName ?? null,
+      doseUnit: input.doseUnit ?? null,
+      unitsPerDose: input.unitsPerDose ?? null,
       isActive: true,
       createdAt: now,
       updatedAt: now,
+      ingredients: toIngredients(id, input.ingredients ?? []),
+      prescription: null,
     };
     this.medicines.set(medicine.id, medicine);
     return medicine;
@@ -42,7 +66,9 @@ export class InMemoryMedicinesRepository implements MedicinesRepository {
   async updateMedicine(id: string, input: UpdateMedicineInput): Promise<MedicineRecord> {
     const medicine = this.medicines.get(id);
     if (!medicine) throw new Error('medicine not found');
-    Object.assign(medicine, input, { updatedAt: new Date() });
+    const { ingredients, ...fields } = input;
+    Object.assign(medicine, fields, { updatedAt: new Date() });
+    if (ingredients) medicine.ingredients = toIngredients(id, ingredients);
     return medicine;
   }
 
@@ -58,6 +84,31 @@ export class InMemoryMedicinesRepository implements MedicinesRepository {
       }
     }
     return medicine;
+  }
+
+  async upsertPrescription(medicineId: string, elderId: string, input: PrescriptionInput): Promise<MedicinePrescriptionRecord> {
+    const medicine = this.medicines.get(medicineId);
+    if (!medicine) throw new Error('medicine not found');
+    const now = new Date();
+    const base: MedicinePrescriptionRecord = medicine.prescription ?? {
+      id: randomUUID(),
+      medicineId,
+      elderId,
+      prescribedName: null,
+      prescribedStrengthAmount: null,
+      prescribedStrengthUnit: null,
+      unitsPerDose: null,
+      timesPerDay: null,
+      maxUnitsPerDay: null,
+      prescriberName: null,
+      prescribedOn: null,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const defined = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+    medicine.prescription = { ...base, ...defined, updatedAt: now };
+    return medicine.prescription;
   }
 
   async createSchedule(input: CreateScheduleInput): Promise<MedicineScheduleRecord> {

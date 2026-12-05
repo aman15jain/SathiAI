@@ -79,6 +79,12 @@ class AuthController extends Notifier<AuthState> {
   Future<void> refreshProfile() async {
     state = AuthAuthenticated(await _repo.fetchProfile());
   }
+
+  /// Saves Edit Profile / language changes and switches the app to the saved profile, so a
+  /// new language applies everywhere at once.
+  Future<void> updateProfile({String? fullName, String? phone, String? preferredLanguage}) async {
+    state = AuthAuthenticated(await _repo.updateProfile(fullName: fullName, phone: phone, preferredLanguage: preferredLanguage));
+  }
 }
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);

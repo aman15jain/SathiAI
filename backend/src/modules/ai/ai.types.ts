@@ -1,3 +1,5 @@
+import type { KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
+
 /** The AI response contract (spec section 26) — shared by voice (Phase 7, deterministic) and this
  *  module (Phase 8, agent-produced). `action` is always null here: Phase 8's agents are read-only
  *  and informational, never allowed to trigger a real-world action (docs/ai-architecture.md rule 3). */
@@ -7,6 +9,53 @@ export interface AiAnswer {
   language: string;
   sources: string[];
   action: null;
+  /** Phase 13: structured citations for knowledge-base answers (empty for personal-data answers). */
+  citations?: InformationCitation[];
+  /** Phase 13: deterministic retrieval confidence; null when no retrieval happened. */
+  confidence?: 'high' | 'medium' | 'low' | null;
+  /** Phase 13: explicit disagreements between sources. */
+  conflicts?: string[];
+}
+
+/** What Node tells the AI service about a medicine. Names only — no personal data. */
+export interface MedicineDescriptor {
+  name: string;
+  genericName: string | null;
+  brandName: string | null;
+  ingredients: string[];
+}
+
+export interface InformationCitation {
+  sourceId: string;
+  sourceName: string;
+  edition: string | null;
+  page: string | null;
+  section: string | null;
+  verificationStatus: 'verified' | 'unverified';
+}
+
+export interface InformationSection {
+  key: string;
+  title: string;
+  available: boolean;
+  text: string | null;
+  citations: InformationCitation[];
+  /** Why a section is unavailable or limited (e.g. "No verified dosage information"). */
+  note: string | null;
+}
+
+/** Phase 13: evidence-backed medicine information. Every `text` is source text from the
+ * knowledge base (never model-written), with citations; missing sections stay unavailable. */
+export interface MedicineInformation {
+  matched: boolean;
+  ambiguous: boolean;
+  candidates: string[];
+  matchedEntries: { name: string; matchType: string }[];
+  sections: InformationSection[];
+  confidence: 'high' | 'medium' | 'low';
+  conflicts: string[];
+  disclaimer: string;
+  message: string | null;
 }
 
 export interface AiOrchestratorClient {
@@ -14,4 +63,12 @@ export interface AiOrchestratorClient {
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer>;
   /** Live, general-knowledge answer (no personal data). Used by the voice fallback. */
   askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer>;
+  /** Phase 13: structured, cited knowledge-base information for one medicine. */
+  getMedicineInformation(elderId: string, medicine: MedicineDescriptor, language: string): Promise<MedicineInformation>;
+  /** Phase 13: where reported symptoms appear in knowledge-base side-effect text (no LLM). */
+  findSideEffectMentions(
+    elderId: string,
+    medicines: (MedicineDescriptor & { id: string })[],
+    symptoms: { id: string; label: string; synonyms: string[] }[],
+  ): Promise<KnowledgeSideEffectMatch[]>;
 }

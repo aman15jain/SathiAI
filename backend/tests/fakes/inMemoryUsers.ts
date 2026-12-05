@@ -1,8 +1,9 @@
-import type { FullProfile, NotificationPreferences, UsersRepository } from '../../src/modules/users/users.types';
+import type { FullProfile, NotificationPreferences, UpdateProfileInput, UsersRepository } from '../../src/modules/users/users.types';
 import type { InMemoryAuthRepository } from './inMemoryAuth';
 
 export class InMemoryUsersRepository implements UsersRepository {
   readonly notificationPreferences = new Map<string, NotificationPreferences>();
+  readonly phones = new Map<string, string | null>();
 
   constructor(private readonly auth: InMemoryAuthRepository) {}
 
@@ -15,6 +16,7 @@ export class InMemoryUsersRepository implements UsersRepository {
       role: user.role,
       preferredLanguage: user.preferredLanguage,
       fullName: this.auth.profiles.get(userId) ?? null,
+      phone: this.phones.get(userId) ?? null,
       notifyOnMissedDose: user.role === 'CAREGIVER' ? this.getPreferencesSync(userId).notifyOnMissedDose : undefined,
     };
   }
@@ -26,6 +28,14 @@ export class InMemoryUsersRepository implements UsersRepository {
   async updateNotificationPreferences(userId: string, input: NotificationPreferences): Promise<NotificationPreferences> {
     this.notificationPreferences.set(userId, input);
     return input;
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<void> {
+    const user = this.auth.users.get(userId);
+    if (!user) return;
+    if (input.preferredLanguage !== undefined) user.preferredLanguage = input.preferredLanguage;
+    if (input.fullName !== undefined) this.auth.profiles.set(userId, input.fullName);
+    if (input.phone !== undefined) this.phones.set(userId, input.phone);
   }
 
   private getPreferencesSync(userId: string): NotificationPreferences {

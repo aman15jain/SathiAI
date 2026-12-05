@@ -12,12 +12,15 @@ import '../../../shared/widgets/care/care_hero_backdrop.dart';
 import '../../../shared/widgets/care/care_reveal.dart';
 import '../../../shared/widgets/care/care_skeleton.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../care_providers/application/care_providers_providers.dart';
 import '../../caregiver_onboarding/presentation/welcome_hero.dart';
 import '../../dashboard/application/dashboard_providers.dart';
 import '../../dashboard/domain/elder_dashboard_row.dart';
 import '../../notifications/application/notifications_providers.dart';
 import '../application/caregiver_home_providers.dart';
 import 'caregiver_home_sections.dart';
+import '../../medication_safety/presentation/safety_dashboard_widgets.dart';
+import '../../wearables/presentation/wearable_summary_card.dart';
 
 /// The caregiver's home: one calm overview of everything about the people they care for.
 ///
@@ -67,6 +70,7 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
     ref.invalidate(notificationsProvider);
     ref.invalidate(elderTodayCareProvider);
     ref.invalidate(adherenceTrendProvider);
+    ref.invalidate(careProvidersProvider);
     // Errors are shown by the sections themselves; the spinner just needs to stop.
     await ref.read(caregiverDashboardProvider.future).then((_) {}, onError: (_) {});
   }
@@ -171,7 +175,7 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
                     const SizedBox(height: CareSpacing.xs),
                     pad(reveal(NoticesCard(notifications: notifications, onRetry: () => ref.invalidate(notificationsProvider)))),
                     gapL,
-                    pad(reveal(const FindCareSection())),
+                    pad(reveal(FindCareSection(row: selected))),
                     if (selected != null) ...[const SizedBox(height: CareSpacing.lg), pad(reveal(InsightCard(row: selected)))],
                   ],
                 ),
@@ -222,6 +226,44 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
           ),
           const SizedBox(height: CareSpacing.xs),
           pad(reveal(CareSnapshotCard(row: selected, unreadNotices: unreadCount))),
+          const SizedBox(height: CareSpacing.xl),
+          pad(
+            reveal(
+              CareSectionHeader(
+                title: 'Medicine Safety',
+                actionLabel: 'Full report',
+                onAction: () => context.push('/safety/${selected.elderId}', extra: selected.displayName),
+              ),
+            ),
+          ),
+          const SizedBox(height: CareSpacing.xs),
+          pad(
+            reveal(
+              MedicineSafetySummaryCard(
+                elderId: selected.elderId,
+                onOpen: () => context.push('/safety/${selected.elderId}', extra: selected.displayName),
+              ),
+            ),
+          ),
+          const SizedBox(height: CareSpacing.xl),
+          pad(
+            reveal(
+              CareSectionHeader(
+                title: 'Wearable Health',
+                actionLabel: 'Details',
+                onAction: () => context.push('/wearables/elder/${selected.elderId}', extra: selected.displayName),
+              ),
+            ),
+          ),
+          const SizedBox(height: CareSpacing.xs),
+          pad(
+            reveal(
+              WearableSummaryCard(
+                elderId: selected.elderId,
+                onOpen: () => context.push('/wearables/elder/${selected.elderId}', extra: selected.displayName),
+              ),
+            ),
+          ),
         ];
       },
     );
@@ -274,6 +316,14 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
         color: CareColors.textMuted,
         background: const Color(0xFFEFF1F3),
         onTap: () => context.push('/settings'),
+      ),
+      // Appended last so the existing tiles keep their positions.
+      QuickAction(
+        icon: Icons.medication_liquid_outlined,
+        label: 'Medicine Safety',
+        color: CareColors.warning,
+        background: CareColors.warningSoft,
+        onTap: hasElder ? () => context.push('/safety/${selected.elderId}', extra: selected.displayName) : toFamily,
       ),
     ];
   }

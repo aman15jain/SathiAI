@@ -1,6 +1,8 @@
 import 'package:elderly_care_app/app.dart';
 import 'package:elderly_care_app/core/services/connectivity_service.dart';
 import 'package:elderly_care_app/core/services/location_service.dart';
+import 'package:elderly_care_app/core/services/phone_service.dart';
+import 'package:elderly_care_app/features/care_providers/data/care_providers_repository.dart';
 import 'package:elderly_care_app/core/services/voice_input_service.dart';
 import 'package:elderly_care_app/core/services/voice_output_service.dart';
 import 'package:elderly_care_app/core/storage/local_cache.dart';
@@ -14,6 +16,9 @@ import 'package:elderly_care_app/features/emergency/data/emergency_repository.da
 import 'package:elderly_care_app/features/family/data/family_repository.dart';
 import 'package:elderly_care_app/features/games/data/games_repository.dart';
 import 'package:elderly_care_app/features/medicines/data/medicines_repository.dart';
+import 'package:elderly_care_app/features/medication_safety/data/medication_safety_repository.dart';
+import 'package:elderly_care_app/features/wearables/data/health_platform_service.dart';
+import 'package:elderly_care_app/features/wearables/data/wearables_repository.dart';
 import 'package:elderly_care_app/features/notifications/data/notifications_repository.dart';
 import 'package:elderly_care_app/features/voice/data/voice_repository.dart';
 import 'package:flutter/widgets.dart';
@@ -41,6 +46,11 @@ typedef TestHarness = ({
   FakeNotificationsRepository notifications,
   FakeConnectivityService connectivity,
   FakeAiRepository ai,
+  FakeMedicationSafetyRepository safety,
+  FakeWearablesRepository wearables,
+  FakeHealthPlatformService healthPlatform,
+  FakeCareProvidersRepository careProviders,
+  FakePhoneService phone,
 });
 
 /// Pumps the full app with every network-touching repository replaced by an in-memory
@@ -76,6 +86,11 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
     notifications: FakeNotificationsRepository(),
     connectivity: FakeConnectivityService(),
     ai: FakeAiRepository(),
+    safety: FakeMedicationSafetyRepository(),
+    wearables: FakeWearablesRepository(),
+    healthPlatform: FakeHealthPlatformService(),
+    careProviders: FakeCareProvidersRepository(),
+    phone: FakePhoneService(),
   );
   if (restoredSession != null) {
     harness.auth.userToReturn = restoredSession;
@@ -100,6 +115,11 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
         notificationsRepositoryProvider.overrideWithValue(harness.notifications),
         connectivityServiceProvider.overrideWithValue(harness.connectivity),
         aiRepositoryProvider.overrideWithValue(harness.ai),
+        medicationSafetyRepositoryProvider.overrideWithValue(harness.safety),
+        wearablesRepositoryProvider.overrideWithValue(harness.wearables),
+        healthPlatformServiceProvider.overrideWithValue(harness.healthPlatform),
+        careProvidersRepositoryProvider.overrideWithValue(harness.careProviders),
+        phoneServiceProvider.overrideWithValue(harness.phone),
         localCacheProvider.overrideWithValue(LocalCache(InMemoryKeyValueStore())),
       ],
       child: const ElderlyCareApp(),

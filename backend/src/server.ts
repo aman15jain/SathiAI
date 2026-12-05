@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { PrismaAuditLogger } from './common/audit/auditLog';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { startMedicationReviewInterval } from './jobs/medicationReview';
 import { startReminderSweepInterval } from './jobs/reminderSweep';
 import { PrismaActivityRepository } from './modules/activity/activity.repository';
 import { PrismaAuthRepository } from './modules/auth/auth.repository';
@@ -17,7 +18,13 @@ import { MissedDoseService } from './modules/reminders/missedDose.service';
 import { PrismaDoseRepository } from './modules/reminders/reminders.repository';
 import { PrismaUsersRepository } from './modules/users/users.repository';
 import { PrismaVoiceRepository } from './modules/voice/voice.repository';
-import { HttpAiOrchestratorClient } from './modules/ai/ai.orchestratorClient';
+import { HttpAiOrchestratorClient, sideEffectKnowledgeFrom } from './modules/ai/ai.orchestratorClient';
+import { ClinicalReference } from './modules/medicationSafety/clinicalReference';
+import { PrismaMedicationSafetyRepository } from './modules/medicationSafety/medicationSafety.repository';
+import { PrismaWearablesRepository } from './modules/wearables/wearables.repository';
+import { PrismaCareProvidersRepository } from './modules/careProviders/careProviders.repository';
+import { MedicationSafetyService } from './modules/medicationSafety/medicationSafety.service';
+import { FamilyService } from './modules/family/family.service';
 import { prisma } from './prisma/client';
 import { HttpAiClient } from './services/aiClient';
 
@@ -33,6 +40,12 @@ const doseRepository = new PrismaDoseRepository(prisma);
 const notificationsRepository = new PrismaNotificationsRepository(prisma);
 const usersRepository = new PrismaUsersRepository(prisma);
 const auditLogger = new PrismaAuditLogger(prisma);
+const medicinesRepository = new PrismaMedicinesRepository(prisma);
+const medicationSafetyRepository = new PrismaMedicationSafetyRepository(prisma);
+const aiOrchestratorClient = new HttpAiOrchestratorClient();
+// Fails fast on an invalid reference file: the safety engine must never run on data it can't trust.
+const clinicalReference = ClinicalReference.fromFile(env.CLINICAL_REFERENCE_PATH);
+logger.info({ verifiedIngredients: clinicalReference.verifiedIngredientCount, interactionData: clinicalReference.hasAnyInteractionData() }, 'clinical reference loaded');
 
 const app = createApp({
   pingDatabase: () => prisma.$queryRaw`SELECT 1`,
@@ -40,14 +53,19 @@ const app = createApp({
   authRepository: new PrismaAuthRepository(prisma),
   usersRepository,
   familyRepository,
-  medicinesRepository: new PrismaMedicinesRepository(prisma),
+  medicinesRepository,
   doseRepository,
   notificationsRepository,
   gamesRepository: new PrismaGamesRepository(prisma),
   activityRepository: new PrismaActivityRepository(prisma),
   emergencyRepository: new PrismaEmergencyRepository(prisma),
   voiceRepository: new PrismaVoiceRepository(prisma),
-  aiOrchestratorClient: new HttpAiOrchestratorClient(),
+  aiOrchestratorClient,
+  medicationSafetyRepository,
+  clinicalReference,
+  wearablesRepository: new PrismaWearablesRepository(prisma),
+  wearableDemoMode: env.wearableDemoMode,
+  careProvidersRepository: new PrismaCareProvidersRepository(prisma),
   internalApiKey: env.AI_SERVICE_API_KEY,
   auditLogger,
   jwt: jwtConfig,
@@ -57,7 +75,8 @@ const app = createApp({
   },
 });
 
-const server = app.listen(env.PORT, () => logger.info({ port: env.PORT }, 'backend listening'));
+const server = app.listen(env.PORT, () => logger.info({ port: env.PORT, wearableDemoMode: env.wearableDemoMode }, 'backend listening'));
+if (env.wearableDemoMode) logger.warn('WEARABLE_DEMO_MODE is ON: wearable screens show synthetic demo data, real wearable sync is disabled.');
 // Guards against a connection that opens but never finishes sending headers/a request
 // (e.g. a slow-loris-style client) from holding a socket open indefinitely. headersTimeout
 // must stay below requestTimeout per Node's own documented constraint.
@@ -68,19 +87,35 @@ server.requestTimeout = 60_000;
 // A multi-instance production deployment should move this to a proper job runner so only
 // one instance runs it — see docs/architecture.md.
 const doseGeneration = new DoseGenerationService(doseRepository, env.DOSE_GENERATION_DAYS_AHEAD);
+const jobNotifications = new NotificationsService(notificationsRepository);
+// Phase 13: the same deterministic safety engine the API uses, for background monitoring.
+const medicationSafety = new MedicationSafetyService({
+  repo: medicationSafetyRepository,
+  medicines: medicinesRepository,
+  doses: doseRepository,
+  caregivers: familyRepository,
+  family: new FamilyService(familyRepository, auditLogger),
+  notifications: jobNotifications,
+  audit: auditLogger,
+  reference: clinicalReference,
+  knowledge: sideEffectKnowledgeFrom(aiOrchestratorClient),
+});
 const missedDose = new MissedDoseService(
   doseRepository,
   familyRepository,
   usersRepository,
-  new NotificationsService(notificationsRepository),
+  jobNotifications,
   auditLogger,
   env.MISSED_DOSE_GRACE_MINUTES,
+  medicationSafety,
 );
 const reminderSweepTimer = startReminderSweepInterval(doseGeneration, missedDose, env.REMINDER_SWEEP_INTERVAL_MINUTES);
+const medicationReviewTimer = startMedicationReviewInterval(medicationSafety, env.MEDICATION_REVIEW_INTERVAL_HOURS);
 
 function shutdown(signal: string) {
   logger.info({ signal }, 'shutting down');
   clearInterval(reminderSweepTimer);
+  clearInterval(medicationReviewTimer);
   server.close(() => {
     void prisma.$disconnect().finally(() => process.exit(0));
   });

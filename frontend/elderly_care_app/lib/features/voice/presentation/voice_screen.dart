@@ -7,6 +7,7 @@ import '../../../shared/widgets/care/care_pill.dart';
 import '../../../shared/widgets/care/care_connect_logo.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/phone_service.dart';
 import '../../../core/services/voice_input_service.dart';
 import '../../../core/services/voice_output_service.dart';
@@ -16,13 +17,6 @@ import '../data/voice_repository.dart';
 import '../domain/voice_models.dart';
 
 enum VoiceUiState { idle, listening, processing, speaking, error }
-
-const _examplePhrases = [
-  "Try saying: 'Did I take my medicine?'",
-  "Try saying: 'What medicine do I take?'",
-  "Try saying: 'How am I doing this week?'",
-  "Try saying: 'Call my daughter'",
-];
 
 /// The Voice Assistant screen (spec sections 7/26/35). The mic/STT/backend/TTS pipeline is
 /// entirely on-device-plus-deterministic-backend; the only actions it may ever execute are
@@ -61,7 +55,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (heard == null) {
       setState(() {
         _state = VoiceUiState.error;
-        _errorMessage = "I didn't catch that. Please try again, or use the screen instead.";
+        _errorMessage = AppStrings.of(context).didntCatch;
       });
       return;
     }
@@ -108,7 +102,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Voice Assistant')),
+      appBar: AppBar(title: Text(AppStrings.of(context).voiceAssistant)),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -168,11 +162,12 @@ class _IdleHints extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Column(
       children: [
-        Text('Tap the microphone and speak', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+        Text(s.tapMic, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
         const SizedBox(height: CareSpacing.lg),
-        ..._examplePhrases.map(
+        ...s.voiceExamples.map(
           (phrase) => Padding(
             padding: const EdgeInsets.symmetric(vertical: CareSpacing.xs),
             child: Text(phrase, style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
@@ -201,7 +196,7 @@ class _TranscriptCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('You said', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(AppStrings.of(context).youSaid, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
                   Text('"$transcript"', style: Theme.of(context).textTheme.titleMedium),
                 ],
               ),
