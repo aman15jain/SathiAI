@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/services/sync_queue_service.dart';
 import '../../../core/theme/care_tokens.dart';
@@ -15,6 +16,10 @@ import '../../../shared/widgets/care/care_pill.dart';
 import '../../../shared/widgets/care/care_states.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../medicines/application/medicines_providers.dart';
+import '../../medication_safety/application/medication_safety_providers.dart';
+import '../../medication_safety/presentation/safety_dashboard_widgets.dart';
+import '../../wearables/application/wearables_providers.dart';
+import '../../wearables/presentation/wearable_summary_card.dart';
 import '../../medicines/data/medicines_repository.dart';
 import '../../medicines/domain/dose_window.dart';
 import '../../medicines/domain/medicine_models.dart';
@@ -29,6 +34,8 @@ class ElderHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
+  AppLifecycleListener? _lifecycle;
+
   @override
   void initState() {
     super.initState();
@@ -36,7 +43,16 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
     // of build() so it fires once, not on every rebuild.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(ref.read(syncQueueServiceProvider).recordAppOpenedWithQueue());
+      // Wearables: sync when the app is opened or brought back, if the last sync is stale.
+      unawaited(autoSyncWearablesIfStale(ref));
     });
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(autoSyncWearablesIfStale(ref)));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
   }
 
   @override
@@ -53,24 +69,27 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
     final name = authState is AuthAuthenticated ? authState.user.displayName : '';
     final nextDoses = ref.watch(nextDosesProvider);
     final schedule = ref.watch(todayScheduleProvider);
+    final s = AppStrings.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: const CareConnectLogo(markSize: 40, wordmarkSize: 26, showTagline: false),
-        actions: [IconButton(icon: const Icon(Icons.person), tooltip: 'Profile', onPressed: () => context.push('/profile'))],
+        actions: [IconButton(icon: const Icon(Icons.person), tooltip: s.navProfile, onPressed: () => context.push('/profile'))],
       ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(nextDosesProvider);
             ref.invalidate(todayScheduleProvider);
+            ref.invalidate(safetySummaryProvider(null));
+            ref.invalidate(healthSummaryProvider);
           },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(CareSpacing.screenH - 4, CareSpacing.xs, CareSpacing.screenH - 4, CareSpacing.xl),
             children: [
-              Text('Good day, $name', style: Theme.of(context).textTheme.headlineSmall),
+              Text(s.goodDay(name), style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 2),
-              Text(DateFormat.MMMMEEEEd().format(DateTime.now()), style: Theme.of(context).textTheme.bodyMedium),
+              Text(DateFormat.MMMMEEEEd(s.localeName).format(DateTime.now()), style: Theme.of(context).textTheme.bodyMedium),
               const SizedBox(height: CareSpacing.lg),
               _TalkCard(onTap: () => context.push('/voice')),
               const SizedBox(height: CareSpacing.lg),
@@ -89,7 +108,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: CareSpacing.sm),
                               child: Text(
-                                '${views.length} medicines ${views.any((v) => v.dose.canRespond(DateTime.now())) ? 'to take now' : 'coming up'}',
+                                s.medicinesHeader(views.length, dueNow: views.any((v) => v.dose.canRespond(DateTime.now()))),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
@@ -111,7 +130,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                       child: TextButton.icon(
                         onPressed: () => context.push('/medicines/today'),
                         icon: const Icon(Icons.event_note),
-                        label: Text("See today's full schedule ($taken/${views.length} taken)"),
+                        label: Text(s.seeFullSchedule(taken, views.length)),
                       ),
                     ),
                   );
@@ -120,7 +139,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
               ),
               // Emergency sits right after the medicine section so it is visible without scrolling.
               const SizedBox(height: CareSpacing.sm),
-              BigButton(label: 'Emergency', icon: Icons.warning_amber, color: CareColors.danger, onPressed: () => context.push('/emergency')),
+              BigButton(label: s.emergency, icon: Icons.warning_amber, color: CareColors.danger, onPressed: () => context.push('/emergency')),
               const SizedBox(height: CareSpacing.lg),
               IntrinsicHeight(
                 child: Row(
@@ -131,7 +150,7 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                         icon: Icons.extension,
                         color: CareColors.accentViolet,
                         background: CareColors.accentVioletSoft,
-                        label: 'Play Game',
+                        label: s.playGame,
                         onTap: () => context.push('/games'),
                       ),
                     ),
@@ -141,13 +160,26 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                         icon: Icons.insights,
                         color: CareColors.accentBlue,
                         background: CareColors.accentBlueSoft,
-                        label: 'See this week’s activity',
+                        label: s.weekActivity,
                         onTap: () => context.push('/activity'),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: CareSpacing.md),
+              // Find Care: the providers the family saved for this elder (read-only here).
+              _HomeTile(
+                icon: Icons.medical_services_outlined,
+                color: CareColors.primary,
+                background: CareColors.primarySoft,
+                label: s.myCareTeam,
+                onTap: () => context.push('/care-providers'),
+              ),
+              const SizedBox(height: CareSpacing.lg),
+              MedicineSafetySummaryCard(elderId: null, onOpen: () => context.push('/medicines/safety')),
+              const SizedBox(height: CareSpacing.lg),
+              WearableSummaryCard(elderId: null, onOpen: () => context.push('/wearables')),
             ],
           ),
         ),
@@ -164,9 +196,10 @@ class _TalkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final s = AppStrings.of(context);
     return Semantics(
       button: true,
-      label: 'Talk. Ask about your medicines or call your family.',
+      label: s.talkSemantics,
       excludeSemantics: true,
       child: Material(
         borderRadius: BorderRadius.circular(CareRadius.card),
@@ -192,9 +225,9 @@ class _TalkCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Talk', style: text.headlineSmall?.copyWith(color: Colors.white)),
+                        Text(s.talk, style: text.headlineSmall?.copyWith(color: Colors.white)),
                         const SizedBox(height: 2),
-                        Text('Ask about medicines or call family', style: text.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.92))),
+                        Text(s.talkSubtitle, style: text.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.92))),
                       ],
                     ),
                   ),
@@ -250,7 +283,7 @@ class _AllCaughtUpCard extends StatelessWidget {
         children: [
           const CareIconTile(icon: Icons.check_circle, color: CareColors.success, background: Colors.white, circle: true),
           const SizedBox(width: CareSpacing.lg),
-          Expanded(child: Text('All caught up! No medicines due right now.', style: Theme.of(context).textTheme.titleMedium)),
+          Expanded(child: Text(AppStrings.of(context).allCaughtUp, style: Theme.of(context).textTheme.titleMedium)),
         ],
       ),
     );
@@ -276,6 +309,7 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
       ref.invalidate(todayDosesProvider);
       ref.invalidate(todayScheduleProvider);
       ref.invalidate(adherenceSummaryProvider);
+      refreshMedicationSafety(ref);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.fromError(e).message)));
     } finally {
@@ -284,10 +318,10 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
   }
 
   /// "9:15 PM", or "Tomorrow, 9:00 AM" for a dose that isn't today.
-  static String _when(DateTime t, DateTime now) {
+  static String _when(DateTime t, DateTime now, AppStrings s) {
     final time = DateFormat.jm().format(t);
     final isToday = t.year == now.year && t.month == now.month && t.day == now.day;
-    return isToday ? time : 'Tomorrow, $time';
+    return isToday ? time : s.tomorrowAt(time);
   }
 
   @override
@@ -296,16 +330,17 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
     final dose = widget.view.dose;
     final window = doseWindowAt(dose.scheduledFor, now);
     final canTake = dose.canRespond(now);
-    final time = _when(dose.scheduledFor, now);
+    final s = AppStrings.of(context);
+    final time = _when(dose.scheduledFor, now, s);
     final text = Theme.of(context).textTheme;
 
     // The button only works inside the take window (15 min before .. 60 min after); outside it,
     // the label says when it will open instead of letting the elder record a dose too early.
     final (buttonLabel, hint) = switch (window) {
-      DoseWindow.upcoming => ('Available at ${_when(doseOpensAt(dose.scheduledFor), now)}', null),
-      DoseWindow.open => ('Take Medicine', null),
-      DoseWindow.late => ('Take Medicine (late)', 'You are late for this dose. It will be recorded as taken late.'),
-      DoseWindow.missed => ('Missed', null),
+      DoseWindow.upcoming => (s.availableAt(_when(doseOpensAt(dose.scheduledFor), now, s)), null),
+      DoseWindow.open => (s.takeMedicine, null),
+      DoseWindow.late => (s.takeMedicineLate, s.lateDoseHint),
+      DoseWindow.missed => (s.statusMissed, null),
     };
     return Card(
       margin: EdgeInsets.zero,
@@ -322,7 +357,7 @@ class _NextMedicineCardState extends ConsumerState<_NextMedicineCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(canTake ? 'Take Now' : 'Next Medicine', style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(canTake ? s.takeNow : s.nextMedicine, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
                       Text(widget.view.medicineName, style: text.headlineSmall),
                     ],
                   ),

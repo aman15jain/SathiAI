@@ -23,13 +23,16 @@ String appRoleToApiString(AppRole role) {
 }
 
 class AppUser {
-  const AppUser({required this.id, required this.email, required this.role, required this.preferredLanguage, this.fullName, this.notifyOnMissedDose});
+  const AppUser({required this.id, required this.email, required this.role, required this.preferredLanguage, this.fullName, this.phone, this.notifyOnMissedDose});
 
   final String id;
   final String email;
   final AppRole role;
   final String preferredLanguage;
   final String? fullName;
+
+  /// Optional contact number from Edit Profile.
+  final String? phone;
 
   /// Only meaningful for a caregiver account; null for an elder/admin.
   final bool? notifyOnMissedDose;
@@ -43,6 +46,18 @@ class AppUser {
     role: appRoleFromString(json['role'] as String),
     preferredLanguage: json['preferredLanguage'] as String? ?? 'en',
     fullName: json['fullName'] as String?,
+    phone: json['phone'] as String?,
     notifyOnMissedDose: json['notifyOnMissedDose'] as bool?,
+  );
+
+  /// A copy with the Edit Profile fields replaced. Pass `phone: null` with [clearPhone] to remove it.
+  AppUser copyWith({String? fullName, String? phone, bool clearPhone = false, String? preferredLanguage, bool? notifyOnMissedDose}) => AppUser(
+    id: id,
+    email: email,
+    role: role,
+    preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+    fullName: fullName ?? this.fullName,
+    phone: clearPhone ? null : (phone ?? this.phone),
+    notifyOnMissedDose: notifyOnMissedDose ?? this.notifyOnMissedDose,
   );
 }

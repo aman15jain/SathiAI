@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../shared/widgets/offline_banner.dart';
+import '../l10n/app_strings.dart';
 import '../theme/care_tokens.dart';
 
 class ShellDestination {
@@ -25,6 +26,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final index = destinations.indexWhere((d) => currentPath == d.path);
+    final s = AppStrings.of(context);
     // Colours, indicator and label styles come from the Sathi theme (CareTheme); the shell
     // only adds the soft top shadow that separates the bar from the warm page.
     final bar = DecoratedBox(
@@ -35,7 +37,7 @@ class AppShell extends StatelessWidget {
       child: NavigationBar(
         selectedIndex: index < 0 ? 0 : index,
         onDestinationSelected: (i) => context.go(destinations[i].path),
-        destinations: [for (final d in destinations) NavigationDestination(icon: Icon(d.icon), label: d.label)],
+        destinations: [for (final d in destinations) NavigationDestination(icon: Icon(d.icon), label: _label(s, d))],
       ),
     );
     return Scaffold(
@@ -48,4 +50,16 @@ class AppShell extends StatelessWidget {
       bottomNavigationBar: bar,
     );
   }
+
+  /// Tab labels in the user's language; any tab not listed keeps its English label.
+  static String _label(AppStrings s, ShellDestination d) => switch (d.path) {
+    '/home' || '/caregiver' => s.navHome,
+    '/medicines' => s.navMedicines,
+    '/family' => s.navFamily,
+    '/caregiver/family' => s.navElders,
+    '/caregiver/alerts' => s.navAlerts,
+    '/caregiver/notifications' => s.navNotices,
+    '/profile' || '/caregiver/profile' => s.navProfile,
+    _ => d.label,
+  };
 }

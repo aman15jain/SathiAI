@@ -28,6 +28,18 @@ const schema = z.object({
   MISSED_DOSE_GRACE_MINUTES: z.coerce.number().int().positive().default(60),
   // How often the background sweep (generate + missed-dose check) runs. Disabled in tests.
   REMINDER_SWEEP_INTERVAL_MINUTES: z.coerce.number().int().positive().default(15),
+
+  // --- Medication safety (Phase 13) ---
+  // Verified clinical reference data (daily limits, interactions, cautions). Validated at startup;
+  // ships empty — see docs/medication-safety.md for the schema and review process.
+  CLINICAL_REFERENCE_PATH: z.string().min(1).default('data/clinical-reference.json'),
+  // How often every elder with active medicines gets a full periodic medication review.
+  MEDICATION_REVIEW_INTERVAL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+
+  // --- Wearables (Phase 14) ---
+  // Local demonstrations only: synthetic, clearly-labelled health data and no real sync. Refused
+  // in production (below) so demo data can never reach real health records.
+  WEARABLE_DEMO_MODE: z.enum(['true', 'false']).default('false'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -36,9 +48,14 @@ if (!parsed.success) {
   console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
+if (parsed.data.WEARABLE_DEMO_MODE === 'true' && parsed.data.NODE_ENV === 'production') {
+  console.error('WEARABLE_DEMO_MODE=true is not allowed when NODE_ENV=production (demo data must never reach real health records).');
+  process.exit(1);
+}
 
 export const env = {
   ...parsed.data,
+  wearableDemoMode: parsed.data.WEARABLE_DEMO_MODE === 'true',
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean),

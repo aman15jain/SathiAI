@@ -20,6 +20,19 @@ interface IntentPattern {
  */
 const EN_PATTERNS: IntentPattern[] = [
   { intent: 'EMERGENCY_SOS', pattern: /\b(help|emergency|sos|call for help|i've fallen|i need help|fallen down)\b/i },
+  // Phase 13: symptom reports. Red-flag (emergency) symptoms never reach this — VoiceService
+  // checks them first and escalates.
+  {
+    intent: 'SIDE_EFFECT_REPORT',
+    pattern:
+      /\b(i('m| am)? (having|getting|got) (a |some )?side effects?|i think (i have|i'm having) (a )?side effects?|i (feel|am feeling|'m feeling) (sick|dizzy|unwell|weak|nauseous|drowsy|tired)|i (have|got|'ve got) (a |an )?(rash|headache|stomach ?ache|stomach pain|upset stomach|diarrh(o)?ea|loose motions?|itching|cough|body ache)|(feeling|felt) (dizzy|sick|nauseous|unwell) after|after (taking )?(my|the) (medicine|medication|tablets?|pills?) i)\b/i,
+  },
+  // Phase 14: questions about the elder's own wearable data (answered from synced records only).
+  {
+    intent: 'HEALTH_STATUS',
+    pattern:
+      /\b(how many steps|my steps|steps (did i|have i)|did i walk|how (long|much|well) did i sleep|my sleep|sleep (last night|this week)|my (heart rate|pulse)|heart ?rate (history|today)|show my heart)\b/i,
+  },
   { intent: 'MEDICINE_STATUS', pattern: /\b(did i take|have i taken|took my (medicine|medication|pills?|tablets?))\b/i },
   { intent: 'MEDICINE_INFO', pattern: /\b(what (medicine|medication|pills?|tablets?)|which (medicine|medication|pills?))\b/i },
   { intent: 'ACTIVITY_STATUS', pattern: /\b(how (am i|have i been) doing|my activity|activity (today|this week)|how active)\b/i },
@@ -28,6 +41,9 @@ const EN_PATTERNS: IntentPattern[] = [
 
 const HI_PATTERNS: IntentPattern[] = [
   { intent: 'EMERGENCY_SOS', pattern: /(मदद|बचाओ|आपातकाल)/ },
+  { intent: 'SIDE_EFFECT_REPORT', pattern: /(चक्कर|उल्टी|जी मिचला|दस्त|खुजली|सिर दर्द|पेट दर्द)/ },
+  // Phase 15: wearable questions in Hindi ("आज मैं कितने कदम चला?", "रात को कितनी नींद आई?").
+  { intent: 'HEALTH_STATUS', pattern: /(कदम|नींद|कितना सोया|कितनी देर सोया|कितना सोई|कितनी देर सोई|धड़कन|धडकन|नब्ज|नब्ज़|हार्ट रेट|पल्स)/ },
   { intent: 'MEDICINE_STATUS', pattern: /(दवा.*ली|दवाई.*ली)/ },
 ];
 

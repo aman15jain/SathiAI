@@ -9,6 +9,10 @@ import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/big_button.dart';
 import '../application/medicines_providers.dart';
 import '../data/medicines_repository.dart';
+import '../domain/medicine_models.dart';
+import '../../medication_safety/presentation/edit_prescription_screen.dart' show strengthUnits;
+import '../../medication_safety/presentation/safety_concern_dialog.dart';
+import '../../medication_safety/application/medication_safety_providers.dart';
 
 const _weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -37,6 +41,13 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
   final _name = TextEditingController();
   final _dosage = TextEditingController();
   final _instructions = TextEditingController();
+  // Phase 13: optional details from the strip (all may stay empty).
+  final _generic = TextEditingController();
+  final _ingredient = TextEditingController();
+  final _strength = TextEditingController();
+  final _unitsPerDose = TextEditingController();
+  String _strengthUnit = 'mg';
+  String _doseUnit = 'tablet';
   final List<TimeOfDay> _times = [const TimeOfDay(hour: 8, minute: 0)];
   final Set<int> _selectedDays = {}; // empty = every day
   bool _isLoading = false;
@@ -47,6 +58,10 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
     _name.dispose();
     _dosage.dispose();
     _instructions.dispose();
+    _generic.dispose();
+    _ingredient.dispose();
+    _strength.dispose();
+    _unitsPerDose.dispose();
     super.dispose();
   }
 
@@ -66,7 +81,22 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
     });
     try {
       final repo = ref.read(medicinesRepositoryProvider);
-      final medicine = await repo.createMedicine(name: _name.text.trim(), dosage: _dosage.text.trim(), instructions: _instructions.text.trim());
+      final strength = double.tryParse(_strength.text.trim());
+      final unitsPerDose = double.tryParse(_unitsPerDose.text.trim());
+      final ingredientName = _ingredient.text.trim();
+      final saved = await repo.addMedicine(
+        name: _name.text.trim(),
+        dosage: _dosage.text.trim(),
+        instructions: _instructions.text.trim(),
+        genericName: _generic.text.trim(),
+        doseUnit: unitsPerDose == null && ingredientName.isEmpty ? null : _doseUnit,
+        unitsPerDose: unitsPerDose,
+        ingredients: [
+          if (ingredientName.isNotEmpty)
+            MedicineIngredient(name: ingredientName, strengthAmount: strength, strengthUnit: strength == null ? null : _strengthUnit),
+        ],
+      );
+      final medicine = saved.medicine;
       await repo.createSchedule(
         medicineId: medicine.id,
         timesOfDay: _times.map(_toUtcHHmm).toList(),
@@ -76,6 +106,10 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
       ref.invalidate(medicinesListProvider);
       ref.invalidate(todayDosesProvider);
       ref.invalidate(adherenceSummaryProvider);
+      refreshMedicationSafety(ref);
+      if (!mounted) return;
+      setState(() => _isLoading = false); // saved: don't keep the spinner running behind the dialog
+      await showSafetyConcernsIfAny(context, saved.safety);
       if (mounted) context.pop();
     } catch (e) {
       setState(() => _error = AppFailure.fromError(e).message);
@@ -113,6 +147,8 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
                   controller: _instructions,
                   decoration: const InputDecoration(labelText: 'Instructions (optional)', hintText: 'e.g. after food'),
                 ),
+                const SizedBox(height: 12),
+                _stripDetails(context),
                 const SizedBox(height: 28),
                 Text('What time?', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
@@ -162,6 +198,55 @@ class _AddMedicineScreenState extends ConsumerState<AddMedicineScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Optional: lets the safety checks compare ingredients and amounts. Never required.
+  Widget _stripDetails(BuildContext context) {
+    const numeric = TextInputType.numberWithOptions(decimal: true);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ExpansionTile(
+        title: const Text('Details from the strip (optional)'),
+        subtitle: const Text('Helps the medicine safety check'),
+        childrenPadding: const EdgeInsets.fromLTRB(CareSpacing.lg, 0, CareSpacing.lg, CareSpacing.lg),
+        children: [
+          TextFormField(controller: _generic, decoration: const InputDecoration(labelText: 'Generic name', hintText: 'e.g. Paracetamol')),
+          const SizedBox(height: 12),
+          TextFormField(controller: _ingredient, decoration: const InputDecoration(labelText: 'Active ingredient', hintText: 'as printed on the strip')),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: TextFormField(controller: _strength, keyboardType: numeric, decoration: const InputDecoration(labelText: 'Strength'))),
+              const SizedBox(width: 8),
+              DropdownButton<String>(
+                value: _strengthUnit,
+                items: [for (final u in strengthUnits) DropdownMenuItem(value: u, child: Text(u))],
+                onChanged: (v) => setState(() => _strengthUnit = v ?? 'mg'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(controller: _unitsPerDose, keyboardType: numeric, decoration: const InputDecoration(labelText: 'How many each time')),
+              ),
+              const SizedBox(width: 8),
+              DropdownButton<String>(
+                value: _doseUnit,
+                items: const [
+                  DropdownMenuItem(value: 'tablet', child: Text('tablet')),
+                  DropdownMenuItem(value: 'capsule', child: Text('capsule')),
+                  DropdownMenuItem(value: 'ml', child: Text('ml')),
+                  DropdownMenuItem(value: 'drop', child: Text('drop')),
+                ],
+                onChanged: (v) => setState(() => _doseUnit = v ?? 'tablet'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

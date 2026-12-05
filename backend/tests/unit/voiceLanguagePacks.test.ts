@@ -33,6 +33,14 @@ describe('matchIntent (Hindi, with English fallback)', () => {
     expect(matchIntent('क्या मैंने दवा ली', 'hi').intent).toBe('MEDICINE_STATUS');
   });
 
+  it('matches Hindi wearable questions as HEALTH_STATUS', () => {
+    expect(matchIntent('आज मैं कितने कदम चला', 'hi').intent).toBe('HEALTH_STATUS');
+    expect(matchIntent('कल रात कितनी नींद आई', 'hi').intent).toBe('HEALTH_STATUS');
+    expect(matchIntent('मेरी दिल की धड़कन कितनी है', 'hi').intent).toBe('HEALTH_STATUS');
+    // A symptom still wins over a health question.
+    expect(matchIntent('मुझे चक्कर आ रहे हैं', 'hi').intent).toBe('SIDE_EFFECT_REPORT');
+  });
+
   it('falls back to English patterns for intents the Hindi pack does not cover', () => {
     expect(matchIntent('call my son', 'hi')).toEqual({ intent: 'CALL_CONTACT', target: 'son' });
   });

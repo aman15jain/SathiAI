@@ -1,4 +1,5 @@
 import type { AuditLogger } from '../../common/audit/auditLog';
+import type { MedicationMonitor } from '../medicationSafety/medicationSafety.types';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { DoseRepository } from './reminders.types';
 
@@ -23,6 +24,8 @@ export class MissedDoseService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditLogger,
     private readonly graceMinutes: number,
+    /** Phase 13: re-checks each affected elder once per sweep (repeated missed doses). */
+    private readonly monitor: MedicationMonitor = { onEvent: async () => null },
   ) {}
 
   async sweep(now = new Date()): Promise<number> {
@@ -54,6 +57,10 @@ export class MissedDoseService {
           data: { doseId: dose.id, elderId: dose.elderId, scheduledFor: dose.scheduledFor.toISOString() },
         });
       }
+    }
+
+    for (const elderId of new Set(overdue.map((d) => d.elderId))) {
+      await this.monitor.onEvent(elderId, 'DOSE_MISSED');
     }
 
     return overdue.length;

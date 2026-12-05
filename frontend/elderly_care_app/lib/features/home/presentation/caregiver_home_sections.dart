@@ -9,6 +9,8 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../shared/widgets/care/care_card.dart';
 import '../../../shared/widgets/care/care_skeleton.dart';
+import '../../care_providers/application/care_providers_providers.dart';
+import '../../care_providers/domain/care_provider.dart';
 import '../../dashboard/domain/elder_dashboard_row.dart';
 import '../../dashboard/presentation/adherence_sparkline.dart';
 import '../../medicines/domain/dose_window.dart';
@@ -1280,71 +1282,125 @@ class _NoticeRow extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------------------
-// Find Care — caregiver discovery/booking is not part of Sathi yet. A secondary, honest
-// "coming soon" section: no fake caregivers, prices, ratings or booking.
+// Find Care (Phase 15) — the selected loved one's own care providers, entered by the family.
+// SathiAI does not list, rate, price, verify or book providers: no fake caregivers here.
 
-class FindCareSection extends StatelessWidget {
-  const FindCareSection({super.key});
+class FindCareSection extends ConsumerWidget {
+  const FindCareSection({super.key, required this.row});
+
+  /// The selected loved one; null when none is linked yet.
+  final ElderDashboardRow? row;
 
   static const _services = [
-    (icon: Icons.medical_services_outlined, label: 'Nursing\nCare', color: CareColors.primary, bg: CareColors.primarySoft),
-    (icon: Icons.elderly, label: 'Elder\nCare', color: CareColors.accentWarm, bg: CareColors.accentWarmSoft),
-    (icon: Icons.accessibility_new, label: 'Physio-\ntherapy', color: CareColors.accentBlue, bg: CareColors.accentBlueSoft),
-    (icon: Icons.volunteer_activism_outlined, label: 'Companion\nCare', color: CareColors.accentViolet, bg: CareColors.accentVioletSoft),
+    (type: 'NURSING', icon: Icons.medical_services_outlined, label: 'Nursing\nCare', color: CareColors.primary, bg: CareColors.primarySoft),
+    (type: 'ELDER_CARE', icon: Icons.elderly, label: 'Elder\nCare', color: CareColors.accentWarm, bg: CareColors.accentWarmSoft),
+    (type: 'PHYSIOTHERAPY', icon: Icons.accessibility_new, label: 'Physio-\ntherapy', color: CareColors.accentBlue, bg: CareColors.accentBlueSoft),
+    (type: 'COMPANION', icon: Icons.volunteer_activism_outlined, label: 'Companion\nCare', color: CareColors.accentViolet, bg: CareColors.accentVioletSoft),
   ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final elder = row;
+    final providers = elder == null ? null : ref.watch(careProvidersProvider(elder.elderId));
+    final list = providers?.value ?? const <CareProvider>[];
+    int count(String type) => list.where((p) => p.serviceType == type).length;
+    void open([String? service]) {
+      if (elder == null) return;
+      context.push('/care-providers/${elder.elderId}${service == null ? '' : '?service=$service'}', extra: elder.displayName);
+    }
+
+    return CareCard(
+      padding: const EdgeInsets.all(CareSpacing.lg + 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text('Find Care', style: CareText.sectionTitle)),
+              if (elder != null) TextButton(onPressed: open, child: Text(list.isEmpty ? 'Add' : 'See all (${list.length})')),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            elder == null
+                ? 'Link a loved one to keep their nurses, physios and helpers here.'
+                : "Keep ${elder.displayName}'s own nurses, physios and helpers in one place, and call them in one tap.",
+            style: CareText.cardBody,
+          ),
+          const SizedBox(height: CareSpacing.lg),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = CareSpacing.sm;
+              final tile = (constraints.maxWidth - gap * 3) / 4;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < _services.length; i++) ...[
+                    if (i > 0) const SizedBox(width: gap),
+                    SizedBox(
+                      width: tile,
+                      child: _FindCareTile(
+                        service: _services[i],
+                        size: math.min(60, tile),
+                        status: elder == null || providers!.isLoading ? null : (count(_services[i].type) == 0 ? 'Add' : '${count(_services[i].type)} saved'),
+                        onTap: elder == null ? null : () => open(_services[i].type),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+          if (providers?.hasError ?? false) ...[
+            const SizedBox(height: CareSpacing.sm),
+            Text("Couldn't load care providers. Pull down to try again.", style: CareText.cardBody.copyWith(color: CareColors.danger, fontSize: 14)),
+          ],
+          const SizedBox(height: CareSpacing.md),
+          Text(
+            "Only people your family adds. SathiAI doesn't recommend, verify or book providers.",
+            style: CareText.cardBody.copyWith(fontSize: 13, color: CareColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FindCareTile extends StatelessWidget {
+  const _FindCareTile({required this.service, required this.size, required this.status, required this.onTap});
+
+  final ({String type, IconData icon, String label, Color color, Color bg}) service;
+  final double size;
+  final String? status;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      container: true,
-      label: 'Find Care, coming soon. Need additional professional support? Nursing care, elder care, physiotherapy and companion care.',
+      button: onTap != null,
+      label: '${service.label.replaceAll('-\n', '').replaceAll('\n', ' ')}${status == null ? '' : ', $status'}',
       excludeSemantics: true,
-      child: CareCard(
-        padding: const EdgeInsets.all(CareSpacing.lg + 2),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CareRadius.card),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
-              children: [
-                Expanded(child: Text('Find Care', style: CareText.sectionTitle)),
-                _Pill(text: 'Coming soon', fg: CareColors.primaryDark, bg: CareColors.primarySoft),
-              ],
+            CareIconSquare(icon: service.icon, color: service.color, background: service.bg, size: size),
+            const SizedBox(height: CareSpacing.sm),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                service.label,
+                textAlign: TextAlign.center,
+                softWrap: false,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.2, color: CareColors.textDark),
+              ),
             ),
-            const SizedBox(height: 4),
-            const Text('Need additional professional support?', style: CareText.cardBody),
-            const SizedBox(height: CareSpacing.lg),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = CareSpacing.sm;
-                final tile = (constraints.maxWidth - gap * 3) / 4;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < _services.length; i++) ...[
-                      if (i > 0) const SizedBox(width: gap),
-                      SizedBox(
-                        width: tile,
-                        child: Column(
-                          children: [
-                            CareIconSquare(icon: _services[i].icon, color: _services[i].color, background: _services[i].bg, size: math.min(60, tile)),
-                            const SizedBox(height: CareSpacing.sm),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                _services[i].label,
-                                textAlign: TextAlign.center,
-                                softWrap: false,
-                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.2, color: CareColors.textDark),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
+            if (status != null)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(status!, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: service.color)),
+              ),
           ],
         ),
       ),

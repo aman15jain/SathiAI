@@ -1,4 +1,6 @@
-import type { AiAnswer, AiOrchestratorClient } from '../../src/modules/ai/ai.types';
+import { AppError } from '../../src/common/errors/AppError';
+import type { AiAnswer, AiOrchestratorClient, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
+import type { KnowledgeSideEffectMatch } from '../../src/modules/medicationSafety/medicationSafety.types';
 
 /** Records what Node sent it and returns a settable canned answer — Python is never called in tests. */
 export class FakeAiOrchestratorClient implements AiOrchestratorClient {
@@ -34,5 +36,36 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
     this.lastQuery = null;
     this.lastLanguage = language;
     return this.answerToReturn;
+  }
+
+  // --- Phase 13 ---
+  lastMedicineDescriptor: MedicineDescriptor | null = null;
+  informationToReturn: MedicineInformation = {
+    matched: true,
+    ambiguous: false,
+    candidates: [],
+    matchedEntries: [{ name: 'Placeholder', matchType: 'generic' }],
+    sections: [],
+    confidence: 'medium',
+    conflicts: [],
+    disclaimer: 'General information, not medical advice.',
+    message: null,
+  };
+  /** When true, AI calls fail the way the real client does when Python is down. */
+  unavailable = false;
+  sideEffectMatchesToReturn: KnowledgeSideEffectMatch[] = [];
+  sideEffectLookups = 0;
+
+  async getMedicineInformation(elderId: string, medicine: MedicineDescriptor, _language: string): Promise<MedicineInformation> {
+    this.lastElderId = elderId;
+    this.lastMedicineDescriptor = medicine;
+    if (this.unavailable) throw AppError.serviceUnavailable('The AI assistant is unavailable right now. Please try again shortly.');
+    return this.informationToReturn;
+  }
+
+  async findSideEffectMentions(): Promise<KnowledgeSideEffectMatch[]> {
+    this.sideEffectLookups += 1;
+    if (this.unavailable) throw AppError.serviceUnavailable('unavailable');
+    return this.sideEffectMatchesToReturn;
   }
 }

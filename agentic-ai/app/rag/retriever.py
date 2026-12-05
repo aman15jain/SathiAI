@@ -7,10 +7,15 @@ from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
 
 from app.rag.chain import build_rag_chain
-from app.rag.chunking import medicine_id
+from app.rag.chunking import entries_to_documents, medicine_id, split_documents
+from app.rag.hybrid import LexicalIndex, ScoredChunk, fuse
+from app.rag.knowledge import MedicineCatalog
 from app.rag.vector_store import KnowledgeVectorStore
 
 logger = logging.getLogger(__name__)
+
+#: Only used to give catalog chunks the same stable ids as the stored ones; never sent anywhere.
+_ID_MODEL = "catalog"
 
 
 class RagUnavailableError(RuntimeError):
@@ -48,13 +53,17 @@ class MedicineKnowledgeRetriever:
     rule 1: the medicine agent never states a fact about a drug that isn't in a retrieved chunk.
 
     The vector store (Gemini embeddings + Supabase pgvector) is connected and synced lazily on the
-    first general-medicine question, so the personal-data paths never depend on it."""
+    first general-medicine question, so the personal-data paths never depend on it.
+
+    Phase 13: also holds the `MedicineCatalog` (identification by generic/brand/ingredient, source
+    and page metadata) and a BM25 index over the same chunks for medicine-specific hybrid search."""
 
     def __init__(
         self,
         name_lookup: dict[str, str],
         store_factory: Callable[[], KnowledgeVectorStore],
         chat_model: BaseChatModel | None = None,
+        entries: list[dict] | None = None,
     ):
         self._name_lookup = name_lookup
         self._store_factory = store_factory
@@ -63,6 +72,13 @@ class MedicineKnowledgeRetriever:
         # Warm-up and a user's first question can race; only one may connect and sync.
         self._init_lock = threading.Lock()
         self._last_init_failed = False
+        entries = entries if entries is not None else [{"name": name} for name in dict.fromkeys(name_lookup.values())]
+        self.catalog = MedicineCatalog(entries)
+        self.lexical = LexicalIndex(split_documents(entries_to_documents(entries), _ID_MODEL))
+
+    @property
+    def chat_model(self) -> BaseChatModel | None:
+        return self._chat_model
 
     def find_mentioned_medicine(self, query: str) -> str | None:
         lowered = query.lower()
@@ -92,6 +108,18 @@ class MedicineKnowledgeRetriever:
         except Exception as exc:
             raise self._unavailable("retrieval", exc) from exc
         return MedicineAnswer(text=result["answer"], chunks=[_to_chunk(d) for d in result["docs"]])
+
+    def hybrid_search(self, query: str, medicine_ids: list[str], intent_sections: list[str], k: int = 3) -> list[ScoredChunk]:
+        """Vector (pgvector cosine) + BM25, fused, restricted to `medicine_ids`. A vector-search
+        failure raises RagUnavailableError — the lexical side is a re-ranker, not a fallback."""
+        try:
+            vector_hits = self._ensure_store().search_with_scores(query, medicine_ids, k=max(k * 2, 6))
+        except RagUnavailableError:
+            raise
+        except Exception as exc:
+            raise self._unavailable("retrieval", exc) from exc
+        lexical = self.lexical.score(query, self.lexical.ids_for(medicine_ids))
+        return fuse(vector_hits, lexical, self.lexical, intent_sections, k)
 
     @property
     def status(self) -> str:

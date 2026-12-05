@@ -44,6 +44,7 @@ def get_medicine_knowledge_retriever(settings: Settings = Depends(get_settings))
             name_lookup=build_name_lookup(entries),
             store_factory=store_factory,
             chat_model=create_chat_model(settings),
+            entries=entries,
         )
     return _medicine_knowledge_retriever
 

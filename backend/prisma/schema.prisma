@@ -47,6 +47,21 @@ enum AuditAction {
   EMERGENCY_SOS_TRIGGERED
   EMERGENCY_EVENT_ACKNOWLEDGED
   EMERGENCY_EVENT_RESOLVED
+  PRESCRIPTION_UPDATED
+  HEALTH_PROFILE_UPDATED
+  ALLERGY_ADDED
+  ALLERGY_REMOVED
+  SIDE_EFFECT_REPORTED
+  MEDICATION_CONCERN_ACKNOWLEDGED
+  MEDICATION_CONCERN_RESOLVED
+  WEARABLE_CONNECTED
+  WEARABLE_DISCONNECTED
+  WEARABLE_SHARING_CHANGED
+  WEARABLE_SYNCED
+  PROFILE_UPDATED
+  CARE_PROVIDER_ADDED
+  CARE_PROVIDER_UPDATED
+  CARE_PROVIDER_REMOVED
 }
 
 /// The lifecycle of one scheduled dose. Every transition is deterministic backend
@@ -62,6 +77,79 @@ enum DoseStatus {
 enum NotificationType {
   MISSED_DOSE
   EMERGENCY_SOS
+  MEDICATION_SAFETY
+}
+
+/// Phase 13 (medication safety). What a deterministic safety rule found — never an LLM
+/// judgment. See backend/src/modules/medicationSafety/safetyRules.ts.
+enum MedicationConcernType {
+  POSSIBLE_OVERDOSE
+  EXCESS_CONFIRMED_DOSES
+  DUPLICATE_INGREDIENT
+  DOSE_FREQUENCY_MISMATCH
+  PRESCRIPTION_MISMATCH
+  POSSIBLE_INTERACTION
+  ALLERGY_MATCH
+  HEALTH_CONDITION_CAUTION
+  MISSING_CLINICAL_INFO
+  REPEATED_MISSED_DOSES
+  SIDE_EFFECT_REPORTED
+  EMERGENCY_SYMPTOMS_REPORTED
+}
+
+enum ConcernSeverity {
+  INFO
+  WARNING
+  URGENT
+}
+
+enum ConcernStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+/// CONFIGURATION concerns describe the current medicine list/prescriptions and are re-derived
+/// on every check (auto-resolved once no longer detected). EVENT concerns record something that
+/// happened (doses confirmed, symptoms reported) and stay until a person resolves them.
+enum ConcernOrigin {
+  CONFIGURATION
+  EVENT
+}
+
+enum SafetyCheckTrigger {
+  MEDICINE_ADDED
+  MEDICINE_UPDATED
+  MEDICINE_REMOVED
+  SCHEDULE_CHANGED
+  PRESCRIPTION_CHANGED
+  HEALTH_PROFILE_CHANGED
+  DOSE_TAKEN
+  DOSE_SKIPPED
+  DOSE_MISSED
+  SIDE_EFFECT_REPORTED
+  PERIODIC_REVIEW
+  MANUAL_REVIEW
+}
+
+/// Deliberately has no "SAFE" value: the best outcome is NO_ISSUES_DETECTED, which always
+/// travels with the list of checks that were and were not possible.
+enum SafetyCheckStatus {
+  URGENT
+  CONCERNS_FOUND
+  INCOMPLETE
+  NO_ISSUES_DETECTED
+}
+
+enum OrganFunction {
+  UNKNOWN
+  NORMAL
+  IMPAIRED
+}
+
+enum ReportChannel {
+  VOICE
+  TEXT
 }
 
 /// Each SOS press is a new event; presses while one is already ACTIVE/ACKNOWLEDGED are
@@ -96,7 +184,36 @@ enum VoiceIntentType {
   ACTIVITY_STATUS
   CALL_CONTACT
   EMERGENCY_SOS
+  SIDE_EFFECT_REPORT
+  HEALTH_STATUS
   UNKNOWN
+}
+
+/// Phase 14 (wearables). Where synced health data came from. DEMO exists only for local
+/// demonstrations (WEARABLE_DEMO_MODE) and is never mixed with real data — see
+/// backend/src/modules/wearables and docs/wearables.md.
+enum WearablePlatform {
+  HEALTH_CONNECT
+  APPLE_HEALTH
+  DEMO
+}
+
+enum WearableConnectionStatus {
+  CONNECTED
+  REVOKED
+}
+
+enum WearableSyncStatus {
+  NEVER
+  SUCCESS
+  FAILED
+}
+
+/// Set by the server only (never by the client). Reads always filter by the origin of the
+/// current mode, so synthetic demo readings can never appear as real ones.
+enum HealthDataOrigin {
+  REAL
+  DEMO
 }
 
 /// Every account: elder, caregiver or admin. Role is set at registration and
@@ -132,6 +249,22 @@ model User {
   resolvedEmergencyEvents     EmergencyEvent[]   @relation("EmergencyResolvedBy")
   voiceInteractions           VoiceInteraction[]
 
+  healthProfile          ElderHealthProfile?
+  allergies              ElderAllergy[]
+  medicinePrescriptions  MedicinePrescription[]
+  medicationConcerns     MedicationConcern[]     @relation("ElderMedicationConcerns")
+  acknowledgedConcerns   MedicationConcern[]     @relation("ConcernAcknowledgedBy")
+  resolvedConcerns       MedicationConcern[]     @relation("ConcernResolvedBy")
+  medicationSafetyChecks MedicationSafetyCheck[]
+  sideEffectReports      SideEffectReport[]
+
+  wearableConnections WearableConnection[]
+  wearableSettings    ElderWearableSettings?
+  healthRecords       HealthRecord[]
+
+  careProviders      CareProvider[] @relation("ElderCareProviders")
+  addedCareProviders CareProvider[] @relation("CareProviderAddedBy")
+
   @@map("users")
 }
 
@@ -140,6 +273,8 @@ model ElderProfile {
   userId    String   @unique @map("user_id") @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName  String   @map("full_name")
+  /// Phase 15: optional contact number the user entered on Edit Profile.
+  phone     String?
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -147,13 +282,15 @@ model ElderProfile {
 }
 
 model CaregiverProfile {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @unique @map("user_id") @db.Uuid
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fullName  String   @map("full_name")
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @map("user_id") @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName           String   @map("full_name")
   /// Phase 10: lets a caregiver mute missed-dose alerts without touching the FamilyLink that
   /// grants access. Defaults on, so an existing caregiver's behavior doesn't silently change.
   notifyOnMissedDose Boolean  @default(true) @map("notify_on_missed_dose")
+  /// Phase 15: optional contact number the user entered on Edit Profile.
+  phone              String?
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
@@ -219,14 +356,166 @@ model Medicine {
   name         String
   dosage       String
   instructions String?
+  /// Phase 13: optional structured identity used by the safety engine and medicine RAG.
+  /// `name` stays whatever the elder calls it; nothing here is inferred by AI.
+  genericName  String?  @map("generic_name")
+  brandName    String?  @map("brand_name")
+  /// What one dose is counted in, e.g. "tablet", "capsule", "ml".
+  doseUnit     String?  @map("dose_unit")
+  /// How many dose units are taken each time (e.g. 1 tablet, 2 tablets, 5 ml).
+  unitsPerDose Float?   @map("units_per_dose")
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  schedules MedicineSchedule[]
+  schedules    MedicineSchedule[]
+  ingredients  MedicineIngredient[]
+  prescription MedicinePrescription?
 
   @@index([elderId])
   @@map("medicines")
+}
+
+/// Phase 13: the composition printed on the strip/label — one row per active ingredient, with
+/// the amount in ONE dose unit. Entered by the elder; never guessed. Missing composition is
+/// itself reported as missing clinical information by the safety engine.
+model MedicineIngredient {
+  id             String   @id @default(uuid()) @db.Uuid
+  medicineId     String   @map("medicine_id") @db.Uuid
+  medicine       Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  name           String
+  /// Lowercased/trimmed form used for duplicate, allergy and reference matching.
+  normalizedName String   @map("normalized_name")
+  strengthAmount Float?   @map("strength_amount")
+  strengthUnit   String?  @map("strength_unit")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([medicineId])
+  @@index([normalizedName])
+  @@map("medicine_ingredients")
+}
+
+/// Phase 13: what the prescriber wrote, recorded separately from what the elder actually takes
+/// (Medicine + MedicineSchedule) so the two can be compared deterministically.
+model MedicinePrescription {
+  id                       String    @id @default(uuid()) @db.Uuid
+  medicineId               String    @unique @map("medicine_id") @db.Uuid
+  medicine                 Medicine  @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  elderId                  String    @map("elder_id") @db.Uuid
+  elder                    User      @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  prescribedName           String?   @map("prescribed_name")
+  prescribedStrengthAmount Float?    @map("prescribed_strength_amount")
+  prescribedStrengthUnit   String?   @map("prescribed_strength_unit")
+  unitsPerDose             Float?    @map("units_per_dose")
+  timesPerDay              Int?      @map("times_per_day")
+  /// Only when the prescriber explicitly wrote a daily maximum. Never filled in by the app.
+  maxUnitsPerDay           Float?    @map("max_units_per_day")
+  prescriberName           String?   @map("prescriber_name")
+  prescribedOn             DateTime? @map("prescribed_on") @db.Date
+  notes                    String?
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  @@index([elderId])
+  @@map("medicine_prescriptions")
+}
+
+/// Phase 13: health facts the safety engine may use. UNKNOWN is the honest default — the
+/// engine reports unknown values as missing information, never as "normal".
+model ElderHealthProfile {
+  id               String        @id @default(uuid()) @db.Uuid
+  elderId          String        @unique @map("elder_id") @db.Uuid
+  elder            User          @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  dateOfBirth      DateTime?     @map("date_of_birth") @db.Date
+  kidneyFunction   OrganFunction @default(UNKNOWN) @map("kidney_function")
+  liverFunction    OrganFunction @default(UNKNOWN) @map("liver_function")
+  /// True once the elder explicitly confirmed "no known allergies" (vs. never asked).
+  noKnownAllergies Boolean       @default(false) @map("no_known_allergies")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  @@map("elder_health_profiles")
+}
+
+model ElderAllergy {
+  id                  String   @id @default(uuid()) @db.Uuid
+  elderId             String   @map("elder_id") @db.Uuid
+  elder               User     @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  substance           String
+  normalizedSubstance String   @map("normalized_substance")
+  reaction            String?
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@index([elderId])
+  @@map("elder_allergies")
+}
+
+/// Phase 13: one issue found by the deterministic safety engine. `fingerprint` identifies "the
+/// same issue" across re-checks so continuous monitoring updates a row instead of piling up
+/// duplicates (at most one non-RESOLVED row per elder+fingerprint, enforced in the service).
+model MedicationConcern {
+  id                 String                @id @default(uuid()) @db.Uuid
+  elderId            String                @map("elder_id") @db.Uuid
+  elder              User                  @relation("ElderMedicationConcerns", fields: [elderId], references: [id], onDelete: Cascade)
+  medicineId         String?               @map("medicine_id") @db.Uuid
+  type               MedicationConcernType
+  severity           ConcernSeverity
+  status             ConcernStatus         @default(OPEN)
+  origin             ConcernOrigin
+  fingerprint        String
+  title              String
+  detail             String
+  /// Rule id, inputs and any source citations the rule relied on.
+  evidence           Json?
+  firstDetectedAt    DateTime              @default(now()) @map("first_detected_at")
+  lastDetectedAt     DateTime              @default(now()) @map("last_detected_at")
+  acknowledgedAt     DateTime?             @map("acknowledged_at")
+  acknowledgedBy     String?               @map("acknowledged_by") @db.Uuid
+  acknowledgedByUser User?                 @relation("ConcernAcknowledgedBy", fields: [acknowledgedBy], references: [id], onDelete: SetNull)
+  resolvedAt         DateTime?             @map("resolved_at")
+  resolvedBy         String?               @map("resolved_by") @db.Uuid
+  resolvedByUser     User?                 @relation("ConcernResolvedBy", fields: [resolvedBy], references: [id], onDelete: SetNull)
+  resolutionNote     String?               @map("resolution_note")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+
+  @@index([elderId, status])
+  @@index([elderId, fingerprint])
+  @@map("medication_concerns")
+}
+
+/// Phase 13: one run of the safety engine — the monitoring timeline. `coverage` records which
+/// checks ran and which could not (and why), so a result is never presented as complete when
+/// it wasn't.
+model MedicationSafetyCheck {
+  id           String             @id @default(uuid()) @db.Uuid
+  elderId      String             @map("elder_id") @db.Uuid
+  elder        User               @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  trigger      SafetyCheckTrigger
+  status       SafetyCheckStatus
+  concernCount Int                @map("concern_count")
+  coverage     Json
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  @@index([elderId, createdAt])
+  @@map("medication_safety_checks")
+}
+
+/// Phase 13: a symptom the elder reported (voice or text). Associations with medicines are
+/// "possible" only — recorded for review, never as proof the medicine caused it.
+model SideEffectReport {
+  id              String        @id @default(uuid()) @db.Uuid
+  elderId         String        @map("elder_id") @db.Uuid
+  elder           User          @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  description     String
+  channel         ReportChannel
+  matchedSymptoms String[]      @map("matched_symptoms")
+  isEmergency     Boolean       @map("is_emergency")
+  associations    Json?
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@index([elderId, createdAt])
+  @@map("side_effect_reports")
 }
 
 /// When a medicine is due. `timesOfDay` are "HH:mm" in UTC (see docs/architecture.md —
@@ -397,14 +686,113 @@ model EmergencyEvent {
 /// the matched intent are stored — never audio (see docs/architecture.md). Doubles as
 /// the "voice interactions" signal for later caregiver-insight phases (spec section 18).
 model VoiceInteraction {
-  id         String           @id @default(uuid()) @db.Uuid
-  elderId    String           @map("elder_id") @db.Uuid
-  elder      User             @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  id         String          @id @default(uuid()) @db.Uuid
+  elderId    String          @map("elder_id") @db.Uuid
+  elder      User            @relation(fields: [elderId], references: [id], onDelete: Cascade)
   transcript String
-  language   String           @default("en")
-  intentType VoiceIntentType  @map("intent_type")
-  createdAt  DateTime         @default(now()) @map("created_at")
+  language   String          @default("en")
+  intentType VoiceIntentType @map("intent_type")
+  createdAt  DateTime        @default(now()) @map("created_at")
 
   @@index([elderId, createdAt])
   @@map("voice_interactions")
+}
+
+/// Phase 14: one connected health platform per elder (Health Connect, Apple Health, or the demo
+/// source). `grantedMetrics` mirrors what the elder allowed on the device; revoking keeps the
+/// history but stops syncing.
+model WearableConnection {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  elderId             String                   @map("elder_id") @db.Uuid
+  elder               User                     @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  platform            WearablePlatform
+  status              WearableConnectionStatus @default(CONNECTED)
+  grantedMetrics      String[]                 @map("granted_metrics")
+  consentGivenAt      DateTime                 @map("consent_given_at")
+  revokedAt           DateTime?                @map("revoked_at")
+  lastSyncAt          DateTime?                @map("last_sync_at")
+  lastSyncStatus      WearableSyncStatus       @default(NEVER) @map("last_sync_status")
+  lastSyncError       String?                  @map("last_sync_error")
+  lastSyncRecordCount Int                      @default(0) @map("last_sync_record_count")
+  /// Apps/devices seen in synced records (e.g. "Samsung Health", "Pixel Watch").
+  sourceNames         String[]                 @map("source_names")
+  createdAt           DateTime                 @default(now()) @map("created_at")
+  updatedAt           DateTime                 @updatedAt @map("updated_at")
+
+  @@unique([elderId, platform])
+  @@map("wearable_connections")
+}
+
+/// Phase 14: the elder's explicit choice to share wearable data with linked caregivers. Off by
+/// default — caregivers see nothing until the elder turns it on.
+model ElderWearableSettings {
+  id                  String   @id @default(uuid()) @db.Uuid
+  elderId             String   @unique @map("elder_id") @db.Uuid
+  elder               User     @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  shareWithCaregivers Boolean  @default(false) @map("share_with_caregivers")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("elder_wearable_settings")
+}
+
+/// Phase 14: one health reading or session, as the platform reported it. `dedupeKey` (the
+/// platform record id when there is one) makes re-syncing the same window harmless. Sleep
+/// stages, workouts and blood pressure parts are separate rows with their own metricType.
+model HealthRecord {
+  id           String           @id @default(uuid()) @db.Uuid
+  elderId      String           @map("elder_id") @db.Uuid
+  elder        User             @relation(fields: [elderId], references: [id], onDelete: Cascade)
+  origin       HealthDataOrigin
+  platform     WearablePlatform
+  metricType   String           @map("metric_type")
+  value        Float
+  unit         String
+  /// Measurement time: an instant (start = end) or an interval (sessions, daily totals).
+  startTime    DateTime         @map("start_time")
+  endTime      DateTime         @map("end_time")
+  sourceName   String?          @map("source_name")
+  sourceDevice String?          @map("source_device")
+  externalId   String?          @map("external_id")
+  dedupeKey    String           @map("dedupe_key")
+  metadata     Json?
+  syncedAt     DateTime         @map("synced_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  @@unique([elderId, origin, dedupeKey])
+  @@index([elderId, origin, metricType, startTime])
+  @@map("health_records")
+}
+
+/// Phase 15 (Find Care): the kind of professional help a care provider gives.
+enum CareServiceType {
+  NURSING
+  ELDER_CARE
+  PHYSIOTHERAPY
+  COMPANION
+  OTHER
+}
+
+/// Phase 15 (Find Care): a professional the family already uses for one elder (their own
+/// nurse, physiotherapist, attendant...). Entered by a linked caregiver; SathiAI never lists,
+/// rates, prices or books providers itself. The elder can see the list but not change it.
+model CareProvider {
+  id            String          @id @default(uuid()) @db.Uuid
+  elderId       String          @map("elder_id") @db.Uuid
+  elder         User            @relation("ElderCareProviders", fields: [elderId], references: [id], onDelete: Cascade)
+  addedById     String?         @map("added_by_id") @db.Uuid
+  addedBy       User?           @relation("CareProviderAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  serviceType   CareServiceType @map("service_type")
+  name          String
+  phone         String
+  organization  String?
+  /// Free text, e.g. "Mon, Wed, Fri at 10 am". Never used to schedule anything automatically.
+  visitSchedule String?         @map("visit_schedule")
+  notes         String?
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  @@index([elderId, serviceType])
+  @@map("care_providers")
 }

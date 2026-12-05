@@ -1,5 +1,6 @@
 package com.eldercare.elderly_care_app
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// Health Connect's permission dialog requires a FlutterFragmentActivity (health package).
+class MainActivity : FlutterFragmentActivity()

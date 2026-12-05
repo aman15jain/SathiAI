@@ -61,6 +61,20 @@ import { InternalContextService } from '../modules/internal/internalContext.serv
 import { CaregiverDashboardController } from '../modules/dashboard/caregiverDashboard.controller';
 import { caregiverDashboardRoutes } from '../modules/dashboard/caregiverDashboard.routes';
 import { CaregiverDashboardService } from '../modules/dashboard/caregiverDashboard.service';
+import { sideEffectKnowledgeFrom } from '../modules/ai/ai.orchestratorClient';
+import type { ClinicalReference } from '../modules/medicationSafety/clinicalReference';
+import { MedicationSafetyController } from '../modules/medicationSafety/medicationSafety.controller';
+import { medicationSafetyRoutes } from '../modules/medicationSafety/medicationSafety.routes';
+import { MedicationSafetyService } from '../modules/medicationSafety/medicationSafety.service';
+import type { MedicationSafetyRepository } from '../modules/medicationSafety/medicationSafety.types';
+import { WearablesController } from '../modules/wearables/wearables.controller';
+import { wearablesRoutes } from '../modules/wearables/wearables.routes';
+import { WearablesService } from '../modules/wearables/wearables.service';
+import type { WearablesRepository } from '../modules/wearables/wearables.types';
+import { CareProvidersController } from '../modules/careProviders/careProviders.controller';
+import { careProvidersRoutes } from '../modules/careProviders/careProviders.routes';
+import { CareProvidersService } from '../modules/careProviders/careProviders.service';
+import type { CareProvidersRepository } from '../modules/careProviders/careProviders.types';
 
 export type { JwtConfig };
 
@@ -86,6 +100,16 @@ export interface AppDeps extends HealthDeps {
   aiOrchestratorClient: AiOrchestratorClient;
   /** Shared secret the agentic-ai service presents on /internal/* calls — see common/middleware/internalAuth.ts. */
   internalApiKey: string;
+  /** Phase 13: medication safety monitoring. */
+  medicationSafetyRepository: MedicationSafetyRepository;
+  /** Phase 13: verified clinical reference data (see modules/medicationSafety/clinicalReference.ts). */
+  clinicalReference: ClinicalReference;
+  /** Phase 14: wearable health data. */
+  wearablesRepository: WearablesRepository;
+  /** WEARABLE_DEMO_MODE (never true in production — see config/env.ts). */
+  wearableDemoMode: boolean;
+  /** Phase 15: Find Care — the family's own care providers. */
+  careProvidersRepository: CareProvidersRepository;
 }
 
 /** Mounts /health and every /api/* module router. */
@@ -95,9 +119,26 @@ export function buildRoutes(deps: AppDeps): Router {
   router.use('/health', healthRoutes(new HealthController(new HealthService(deps))));
 
   const authService = new AuthService(deps.authRepository, deps.auditLogger, deps.jwt);
-  const usersService = new UsersService(deps.usersRepository);
+  const usersService = new UsersService(deps.usersRepository, deps.auditLogger);
   const familyService = new FamilyService(deps.familyRepository, deps.auditLogger);
   const notificationsService = new NotificationsService(deps.notificationsRepository);
+  const medicationSafetyService = new MedicationSafetyService({
+    repo: deps.medicationSafetyRepository,
+    medicines: deps.medicinesRepository,
+    doses: deps.doseRepository,
+    caregivers: deps.familyRepository,
+    family: familyService,
+    notifications: notificationsService,
+    audit: deps.auditLogger,
+    reference: deps.clinicalReference,
+    knowledge: sideEffectKnowledgeFrom(deps.aiOrchestratorClient),
+  });
+  const wearablesService = new WearablesService({
+    repo: deps.wearablesRepository,
+    family: familyService,
+    audit: deps.auditLogger,
+    demoMode: deps.wearableDemoMode,
+  });
   const doseGenerator = new DoseGenerationService(deps.doseRepository, deps.reminderConfig.generationDaysAhead);
   const medicinesService = new MedicinesService(
     deps.medicinesRepository,
@@ -105,9 +146,16 @@ export function buildRoutes(deps: AppDeps): Router {
     deps.doseRepository,
     deps.auditLogger,
     deps.reminderConfig.generationDaysAhead,
+    medicationSafetyService,
   );
   const remindersService = new RemindersService(deps.doseRepository);
-  const adherenceService = new AdherenceService(deps.doseRepository, deps.auditLogger, deps.reminderConfig.missedDoseGraceMinutes);
+  const adherenceService = new AdherenceService(
+    deps.doseRepository,
+    deps.auditLogger,
+    deps.reminderConfig.missedDoseGraceMinutes,
+    undefined,
+    medicationSafetyService,
+  );
   const gamesService = new GamesService(deps.gamesRepository);
   const activityService = new ActivityService(deps.activityRepository);
   const emergencyService = new EmergencyService(
@@ -124,6 +172,8 @@ export function buildRoutes(deps: AppDeps): Router {
     activityService,
     deps.emergencyRepository,
     deps.aiOrchestratorClient,
+    medicationSafetyService,
+    wearablesService,
   );
   const aiService = new AiService(deps.aiOrchestratorClient);
   const internalContextService = new InternalContextService(
@@ -155,6 +205,18 @@ export function buildRoutes(deps: AppDeps): Router {
   router.use('/api/voice', voiceRoutes(new VoiceController(voiceService, familyService), deps.jwt.accessSecret));
   router.use('/api/ai', aiRoutes(new AiController(aiService, familyService), deps.jwt.accessSecret));
   router.use('/internal', internalRoutes(new InternalController(internalContextService), deps.internalApiKey));
+  router.use(
+    '/api/medication-safety',
+    medicationSafetyRoutes(new MedicationSafetyController(medicationSafetyService, aiService, familyService), deps.jwt.accessSecret),
+  );
+  router.use('/api/wearables', wearablesRoutes(new WearablesController(wearablesService), deps.jwt.accessSecret, deps.wearableDemoMode));
+  router.use(
+    '/api/care-providers',
+    careProvidersRoutes(
+      new CareProvidersController(new CareProvidersService(deps.careProvidersRepository, familyService, deps.auditLogger), familyService),
+      deps.jwt.accessSecret,
+    ),
+  );
   router.use(
     '/api/family/dashboard',
     caregiverDashboardRoutes(new CaregiverDashboardController(caregiverDashboardService), deps.jwt.accessSecret),

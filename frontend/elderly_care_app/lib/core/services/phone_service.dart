@@ -11,6 +11,11 @@ class PhoneService {
     final uri = Uri(scheme: 'tel', path: phoneNumber);
     return launchUrl(uri);
   }
+
+  /// Opens a WhatsApp chat with [internationalDigits] (country code + number, digits only).
+  Future<bool> openWhatsApp(String internationalDigits) {
+    return launchUrl(Uri.https('wa.me', '/$internationalDigits'), mode: LaunchMode.externalApplication);
+  }
 }
 
 final phoneServiceProvider = Provider<PhoneService>((ref) => const PhoneService());

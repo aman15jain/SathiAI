@@ -1,5 +1,6 @@
 import type { AuditLogger } from '../../common/audit/auditLog';
 import { AppError } from '../../common/errors/AppError';
+import type { MedicationMonitor, SafetyCheckResult } from '../medicationSafety/medicationSafety.types';
 import type { DoseRecord, DoseRepository } from '../reminders/reminders.types';
 import { computeAdherenceSummary, type AdherenceSummary } from './adherence.summary';
 import { computeAdherenceTrend, type DailyAdherence } from './adherence.trend';
@@ -16,17 +17,20 @@ export class AdherenceService {
     /** Same value as the missed-dose sweep's grace period (MISSED_DOSE_GRACE_MINUTES). */
     private readonly missedAfterMinutes: number,
     private readonly now: () => Date = () => new Date(),
+    /** Phase 13: re-checks cumulative confirmed doses after every response. Only an explicit
+     * TAKEN confirmation counts as a dose taken — a reminder never does. */
+    private readonly monitor: MedicationMonitor = { onEvent: async () => null },
   ) {}
 
-  markTaken(elderId: string, doseId: string): Promise<DoseRecord> {
+  markTaken(elderId: string, doseId: string): Promise<{ dose: DoseRecord; safety: SafetyCheckResult | null }> {
     return this.respond(elderId, doseId, 'TAKEN');
   }
 
-  markSkipped(elderId: string, doseId: string): Promise<DoseRecord> {
+  markSkipped(elderId: string, doseId: string): Promise<{ dose: DoseRecord; safety: SafetyCheckResult | null }> {
     return this.respond(elderId, doseId, 'SKIPPED');
   }
 
-  private async respond(elderId: string, doseId: string, status: 'TAKEN' | 'SKIPPED'): Promise<DoseRecord> {
+  private async respond(elderId: string, doseId: string, status: 'TAKEN' | 'SKIPPED'): Promise<{ dose: DoseRecord; safety: SafetyCheckResult | null }> {
     const dose = await this.doseRepo.findById(doseId);
     if (!dose || dose.elderId !== elderId) throw AppError.notFound('Dose not found');
     if (!RESPONDABLE_STATUSES.has(dose.status)) {
@@ -49,7 +53,8 @@ export class AdherenceService {
       targetType: 'MedicineDose',
       targetId: doseId,
     });
-    return updated;
+    const safety = await this.monitor.onEvent(elderId, status === 'TAKEN' ? 'DOSE_TAKEN' : 'DOSE_SKIPPED');
+    return { dose: updated, safety };
   }
 
   async summary(elderId: string, from: Date, to: Date): Promise<AdherenceSummary> {

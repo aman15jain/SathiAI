@@ -41,6 +41,22 @@ class FakeAuthRepository extends AuthRepository {
   @override
   Future<AppUser> fetchProfile() async => userToReturn;
 
+  /// Every Edit Profile call, in order (what the screen sent).
+  final List<({String? fullName, String? phone, String? preferredLanguage})> profileUpdates = [];
+
+  @override
+  Future<AppUser> updateProfile({String? fullName, String? phone, String? preferredLanguage}) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    profileUpdates.add((fullName: fullName, phone: phone, preferredLanguage: preferredLanguage));
+    userToReturn = userToReturn.copyWith(
+      fullName: fullName,
+      phone: phone == null || phone.isEmpty ? null : phone,
+      clearPhone: phone != null && phone.isEmpty,
+      preferredLanguage: preferredLanguage,
+    );
+    return userToReturn;
+  }
+
   @override
   Future<bool> updateNotificationPreferences({required bool notifyOnMissedDose}) async {
     userToReturn = AppUser(

@@ -1,13 +1,20 @@
 import type { AuditLogger } from '../../common/audit/auditLog';
 import { AppError } from '../../common/errors/AppError';
+import type { MedicationMonitor, SafetyCheckResult } from '../medicationSafety/medicationSafety.types';
 import type { DoseGenerator, DoseRepository } from '../reminders/reminders.types';
 import type {
+  CreateMedicineInput,
+  MedicinePrescriptionRecord,
   MedicineRecord,
   MedicineScheduleRecord,
   MedicinesRepository,
+  PrescriptionInput,
   UpdateMedicineInput,
   UpdateScheduleInput,
 } from './medicines.types';
+
+/** Used when no safety monitor is wired (e.g. narrow unit tests). */
+const NO_MONITOR: MedicationMonitor = { onEvent: async () => null };
 
 export class MedicinesService {
   constructor(
@@ -16,12 +23,16 @@ export class MedicinesService {
     private readonly doseRepo: Pick<DoseRepository, 'deleteFuturePending'>,
     private readonly audit: AuditLogger,
     private readonly generationDaysAhead: number,
+    /** Phase 13: deterministic safety re-check after every medication change. Never blocks the
+     * change itself — the result is returned alongside it so the app can show any concern. */
+    private readonly monitor: MedicationMonitor = NO_MONITOR,
   ) {}
 
-  async createMedicine(elderId: string, input: { name: string; dosage: string; instructions?: string }): Promise<MedicineRecord> {
+  async createMedicine(elderId: string, input: Omit<CreateMedicineInput, 'elderId'>): Promise<{ medicine: MedicineRecord; safety: SafetyCheckResult | null }> {
     const medicine = await this.repo.createMedicine({ elderId, ...input });
     await this.audit.log({ actorId: elderId, action: 'MEDICINE_CREATED', targetType: 'Medicine', targetId: medicine.id });
-    return medicine;
+    const safety = await this.monitor.onEvent(elderId, 'MEDICINE_ADDED');
+    return { medicine, safety };
   }
 
   listMedicines(elderId: string, includeInactive: boolean): Promise<MedicineRecord[]> {
@@ -34,18 +45,34 @@ export class MedicinesService {
     return medicine;
   }
 
-  async updateMedicine(elderId: string, id: string, input: UpdateMedicineInput): Promise<MedicineRecord> {
+  async updateMedicine(elderId: string, id: string, input: UpdateMedicineInput): Promise<{ medicine: MedicineRecord; safety: SafetyCheckResult | null }> {
     await this.getOwnedMedicine(elderId, id);
     const updated = await this.repo.updateMedicine(id, input);
     await this.audit.log({ actorId: elderId, action: 'MEDICINE_UPDATED', targetType: 'Medicine', targetId: id });
-    return updated;
+    const safety = await this.monitor.onEvent(elderId, 'MEDICINE_UPDATED');
+    return { medicine: updated, safety };
   }
 
   async deleteMedicine(elderId: string, id: string): Promise<MedicineRecord> {
     await this.getOwnedMedicine(elderId, id);
     const updated = await this.repo.deactivateMedicine(id);
     await this.audit.log({ actorId: elderId, action: 'MEDICINE_DELETED', targetType: 'Medicine', targetId: id });
+    await this.monitor.onEvent(elderId, 'MEDICINE_REMOVED');
     return updated;
+  }
+
+  /** Records (or replaces) what the prescriber wrote, then re-checks against it. */
+  async updatePrescription(
+    elderId: string,
+    medicineId: string,
+    input: PrescriptionInput,
+  ): Promise<{ prescription: MedicinePrescriptionRecord; safety: SafetyCheckResult | null }> {
+    const medicine = await this.getOwnedMedicine(elderId, medicineId);
+    if (!medicine.isActive) throw AppError.conflict('This medicine has been deleted');
+    const prescription = await this.repo.upsertPrescription(medicineId, elderId, input);
+    await this.audit.log({ actorId: elderId, action: 'PRESCRIPTION_UPDATED', targetType: 'Medicine', targetId: medicineId });
+    const safety = await this.monitor.onEvent(elderId, 'PRESCRIPTION_CHANGED');
+    return { prescription, safety };
   }
 
   async createSchedule(
@@ -64,6 +91,7 @@ export class MedicinesService {
       endDate: input.endDate ?? null,
     });
     await this.doseGenerator.generateForSchedule(schedule, this.generationDaysAhead);
+    await this.monitor.onEvent(elderId, 'SCHEDULE_CHANGED');
     return schedule;
   }
 
@@ -85,6 +113,7 @@ export class MedicinesService {
     // Doses already reminded/taken/skipped/missed are history and are never touched.
     await this.doseRepo.deleteFuturePending(id, new Date());
     if (updated.isActive) await this.doseGenerator.generateForSchedule(updated, this.generationDaysAhead);
+    await this.monitor.onEvent(elderId, 'SCHEDULE_CHANGED');
     return updated;
   }
 }

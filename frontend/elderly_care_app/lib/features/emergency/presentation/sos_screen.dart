@@ -6,6 +6,7 @@ import '../../../shared/widgets/care/care_states.dart';
 import '../../../shared/widgets/care/care_pill.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/phone_service.dart';
 import '../../../shared/widgets/big_button.dart';
@@ -30,11 +31,13 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   bool _isResolving = false;
 
   Future<void> _confirmAndTrigger() async {
+    final s = AppStrings.of(context);
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Emergency SOS',
-      message: 'This will alert your caregivers right away and let you call your emergency contacts. Continue?',
-      confirmLabel: 'Yes, I need help',
+      title: s.emergencySosTitle,
+      message: s.sosConfirmMessage,
+      confirmLabel: s.sosConfirmLabel,
+      cancelLabel: s.cancel,
       isDestructive: true,
     );
     if (!confirmed) return;
@@ -46,7 +49,7 @@ class _SosScreenState extends ConsumerState<SosScreen> {
       ref.invalidate(emergencyEventsProvider);
       ref.invalidate(activeEmergencyEventProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your caregivers have been alerted.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.caregiversAlerted)));
       }
     } catch (e) {
       if (mounted) await _showTriggerFailure(e);
@@ -63,22 +66,20 @@ class _SosScreenState extends ConsumerState<SosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.fromError(error).message)));
       return;
     }
+    final s = AppStrings.of(context);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Could Not Send Alert'),
-        content: const Text(
-          "We could not reach the server, so your caregivers have NOT been notified. "
-          'Please call one of your emergency contacts directly right now.',
-        ),
+        title: Text(s.couldNotSendTitle),
+        content: Text(s.couldNotSendMessage),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(s.close)),
           FilledButton(
             onPressed: () {
               Navigator.of(dialogContext).pop();
               context.push('/emergency/contacts');
             },
-            child: const Text('Call a Contact'),
+            child: Text(s.callAContact),
           ),
         ],
       ),
@@ -86,12 +87,8 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   }
 
   Future<void> _resolve(String eventId) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: "I'm OK Now",
-      message: 'This lets your caregivers know the emergency is over.',
-      confirmLabel: "I'm OK",
-    );
+    final s = AppStrings.of(context);
+    final confirmed = await showConfirmDialog(context, title: s.imOkNowTitle, message: s.imOkMessage, confirmLabel: s.imOk, cancelLabel: s.cancel);
     if (!confirmed) return;
 
     setState(() => _isResolving = true);
@@ -109,11 +106,12 @@ class _SosScreenState extends ConsumerState<SosScreen> {
   @override
   Widget build(BuildContext context) {
     final activeEvent = ref.watch(activeEmergencyEventProvider);
+    final s = AppStrings.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Emergency'),
-        actions: [IconButton(icon: const Icon(Icons.contacts), tooltip: 'Emergency Contacts', onPressed: () => context.push('/emergency/contacts'))],
+        title: Text(s.emergency),
+        actions: [IconButton(icon: const Icon(Icons.contacts), tooltip: s.emergencyContacts, onPressed: () => context.push('/emergency/contacts'))],
       ),
       body: SafeArea(
         child: activeEvent.when(
@@ -135,13 +133,14 @@ class _IdleView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('If you need help right now, press the button below.', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+            Text(s.sosIdlePrompt, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
             const SizedBox(height: CareSpacing.xxl),
             // Soft concentric halo so the SOS button reads as the one thing on the screen.
             Container(
@@ -174,7 +173,7 @@ class _IdleView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: CareSpacing.xl),
-            Text('Your caregivers will be alerted after you confirm.', style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
+            Text(s.sosIdleFooter, style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -191,9 +190,8 @@ class _ActiveEmergencyView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final contacts = ref.watch(emergencyContactsProvider);
-    final statusText = event.status == EmergencyEventStatus.acknowledged
-        ? 'A caregiver has seen this and is responding.'
-        : 'Your caregivers have been notified.';
+    final s = AppStrings.of(context);
+    final statusText = event.status == EmergencyEventStatus.acknowledged ? s.caregiverResponding : s.caregiversNotified;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(CareSpacing.screenH - 4, CareSpacing.sm, CareSpacing.screenH - 4, CareSpacing.xl),
@@ -213,7 +211,7 @@ class _ActiveEmergencyView extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Emergency Active', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: CareColors.danger)),
+                    Text(s.emergencyActive, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: CareColors.danger)),
                     Text(statusText, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: CareColors.textDark)),
                   ],
                 ),
@@ -222,17 +220,17 @@ class _ActiveEmergencyView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: CareSpacing.xl),
-        Text('Call for Help', style: Theme.of(context).textTheme.titleLarge),
+        Text(s.callForHelp, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: CareSpacing.sm),
         contacts.when(
           loading: () => const CareInlineLoading(),
           error: (e, _) => CareInlineError(message: AppFailure.fromError(e).message),
           data: (list) => list.isEmpty
-              ? Text('No emergency contacts added yet.', style: Theme.of(context).textTheme.bodyMedium)
+              ? Text(s.noEmergencyContacts, style: Theme.of(context).textTheme.bodyMedium)
               : Column(children: list.map((c) => _ContactCallCard(contact: c)).toList()),
         ),
         const SizedBox(height: 28),
-        BigButton(label: "I'm OK Now", icon: Icons.check_circle, isLoading: isResolving, onPressed: onResolve),
+        BigButton(label: s.imOkNowTitle, icon: Icons.check_circle, isLoading: isResolving, onPressed: onResolve),
       ],
     );
   }
@@ -269,7 +267,7 @@ class _ContactCallCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: CareSpacing.md),
-            FilledButton.icon(onPressed: () => ref.read(phoneServiceProvider).call(contact.phone), icon: const Icon(Icons.call), label: const Text('Call')),
+            FilledButton.icon(onPressed: () => ref.read(phoneServiceProvider).call(contact.phone), icon: const Icon(Icons.call), label: Text(AppStrings.of(context).call)),
           ],
         ),
       ),

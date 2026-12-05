@@ -52,8 +52,11 @@ void main() {
     expect(find.text('Verified\nCaregivers'), findsOneWidget);
     expect(find.text('Safe &\nReliable'), findsOneWidget);
     expect(find.text('Personalized\nCare Plans'), findsOneWidget);
-    expect(find.text('10,000+'), findsOneWidget);
-    expect(find.text('Families Trust Us'), findsOneWidget);
+    // A true product fact, never an invented usage figure.
+    expect(find.text('हिन्दी + English'), findsOneWidget);
+    expect(find.text('Voice assistant'), findsOneWidget);
+    expect(find.text('10,000+'), findsNothing);
+    expect(find.textContaining('Families Trust'), findsNothing);
     expect(find.text('Get Started'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
@@ -66,7 +69,7 @@ void main() {
     );
     expect(find.text('42'), findsOneWidget);
     expect(find.text('Pilot Families'), findsOneWidget);
-    expect(find.text('10,000+'), findsNothing);
+    expect(find.text('हिन्दी + English'), findsNothing);
   });
 
   testWidgets('Get Started goes to page 2', (tester) async {

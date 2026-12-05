@@ -1,0 +1,13 @@
+{
+  "source_id": "nfi-6th-edition",
+  "source_name": "National Formulary of India",
+  "edition": "6th Edition, 2019-20",
+  "publisher": "Indian Pharmacopoeia Commission, Ministry of Health & Family Welfare, Government of India",
+  "file_sha256": "269be2d4f2d8033dab2c40b6c68e72b7b5159b3a69298efe286f7ad3aa33a585",
+  "license_status": "permission_pending",
+  "permission_reference": null,
+  "permission_confirmed_by": null,
+  "permission_confirmed_on": null,
+  "allowed_uses": [],
+  "notes": "The copyright page (PDF page 2) states that no part may be stored in a retrieval system without the prior written permission of the Indian Pharmacopoeia Commission. Do not extract, embed or serve any content until that permission is obtained and recorded here (license_status=permission_granted, permission_reference, permission_confirmed_by, permission_confirmed_on, allowed_uses=[\"retrieval_storage\"])."
+}

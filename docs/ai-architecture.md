@@ -100,3 +100,15 @@ internal network, authenticated by `x-internal-api-key` (rule 5 above). `docker-
 enforces this concretely: `agentic-ai` publishes no host port at all, unlike the dev
 `docker-compose.yml` which exposes `8000` for local debugging convenience. See
 [docs/setup.md](setup.md#production-deployment-phase-12).
+
+## Phase 13: evidence-backed medicine RAG
+
+Medicine identification by generic/brand/synonym/ingredient, medicine-specific hybrid retrieval
+(pgvector cosine + BM25, RRF), citations (source, edition, physical page, verification status),
+deterministic confidence and source-conflict detection, verified-only dosage answers, guardrails
+before retrieval, and validation that discards any model output adding a dose figure or a safety
+claim. New deterministic modes: `medicine_information`, `side_effect_lookup`. Licence-gated
+ingestion: `app/ingestion`. See [medication-safety.md](medication-safety.md).
+
+6. Never answer dosage from an unverified source; never approve a dose or declare a medicine safe.
+7. Escalate emergencies before any retrieval or model call.

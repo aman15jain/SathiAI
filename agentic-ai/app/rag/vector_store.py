@@ -71,6 +71,16 @@ class KnowledgeVectorStore:
                 search_kwargs["filter"] = {"medicine_id": {"$eq": medicine_id}}
         return self._store.as_retriever(search_type="similarity", search_kwargs=search_kwargs)
 
+    def search_with_scores(self, query: str, medicine_ids: list[str], k: int) -> list[tuple[Document, float]]:
+        """Top-k chunks of the given medicines with their cosine *similarity* (higher = closer).
+        LangChain's in-memory store already returns similarity; PGVector returns cosine distance,
+        converted here as 1 - distance so both backends mean the same thing."""
+        if isinstance(self._store, InMemoryVectorStore):
+            wanted = set(medicine_ids)
+            return self._store.similarity_search_with_score(query, k=k, filter=lambda doc: doc.metadata.get("medicine_id") in wanted)
+        hits = self._store.similarity_search_with_score(query, k=k, filter={"medicine_id": {"$in": list(medicine_ids)}})
+        return [(doc, 1.0 - distance) for doc, distance in hits]
+
     def _list_ids(self) -> list[str]:
         if isinstance(self._store, InMemoryVectorStore):
             return list(self._store.store)

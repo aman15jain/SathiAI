@@ -32,7 +32,7 @@ def fake_knowledge_retriever():
         ingest_knowledge_base(store, ENTRIES, "test-model")
         return store
 
-    retriever = MedicineKnowledgeRetriever(build_name_lookup(ENTRIES), factory)
+    retriever = MedicineKnowledgeRetriever(build_name_lookup(ENTRIES), factory, entries=ENTRIES)
     app.dependency_overrides[get_medicine_knowledge_retriever] = lambda: retriever
     yield retriever
     app.dependency_overrides.pop(get_medicine_knowledge_retriever, None)
