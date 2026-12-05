@@ -3,6 +3,7 @@ import { resolveElderScope } from '../../common/access/elderScope';
 import { daysAgoRange, endOfDay, parseDayKey } from '../../common/utils/dateRange';
 import type { FamilyService } from '../family/family.service';
 import type { VoiceService } from './voice.service';
+import type { VoiceAssistantService } from './assistant/voiceAssistant.service';
 
 const DEFAULT_RANGE_DAYS = 30;
 
@@ -10,7 +11,22 @@ export class VoiceController {
   constructor(
     private readonly service: VoiceService,
     private readonly family: FamilyService,
+    private readonly assistant?: VoiceAssistantService,
   ) {}
+
+  command: RequestHandler = async (req, res, next) => {
+    try {
+      if (!this.assistant) {
+        res.status(503).json({ success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Voice assistant unavailable' } });
+        return;
+      }
+      const { transcript, language, sessionId } = req.body as { transcript: string; language?: string; sessionId?: string };
+      const result = await this.assistant.process(req.auth!, transcript, language, sessionId);
+      res.json({ success: true, ...result });
+    } catch (e) {
+      next(e);
+    }
+  };
 
   process: RequestHandler = async (req, res, next) => {
     try {

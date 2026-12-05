@@ -75,6 +75,13 @@ import { CareProvidersController } from '../modules/careProviders/careProviders.
 import { careProvidersRoutes } from '../modules/careProviders/careProviders.routes';
 import { CareProvidersService } from '../modules/careProviders/careProviders.service';
 import type { CareProvidersRepository } from '../modules/careProviders/careProviders.types';
+import { CommunicationController } from '../modules/communication/communication.controller';
+import { communicationRoutes } from '../modules/communication/communication.routes';
+import { CommunicationService } from '../modules/communication/communication.service';
+import type { CommunicationRepository } from '../modules/communication/communication.types';
+import type { IceConfig } from '../modules/communication/iceServers';
+import { ConversationStore } from '../modules/voice/assistant/conversationStore';
+import { VoiceAssistantService } from '../modules/voice/assistant/voiceAssistant.service';
 
 export type { JwtConfig };
 
@@ -110,6 +117,22 @@ export interface AppDeps extends HealthDeps {
   wearableDemoMode: boolean;
   /** Phase 15: Find Care — the family's own care providers. */
   careProvidersRepository: CareProvidersRepository;
+  /** Phase 16: family messages and call metadata. */
+  communicationRepository: CommunicationRepository;
+  /** Built by server.ts so the Socket.IO gateway shares it; built here when absent (REST-only tests). */
+  communicationService?: CommunicationService;
+  iceConfig?: IceConfig;
+}
+
+const NO_ICE: IceConfig = { stunUrls: '', turnUrls: '', turnUsername: '', turnCredential: '', turnSecret: '' };
+
+/** The one place the communication service is created from AppDeps. */
+export function buildCommunicationService(deps: Pick<AppDeps, 'communicationRepository' | 'familyRepository' | 'notificationsRepository'>): CommunicationService {
+  return new CommunicationService({
+    repo: deps.communicationRepository,
+    family: deps.familyRepository,
+    notifications: new NotificationsService(deps.notificationsRepository),
+  });
 }
 
 /** Mounts /health and every /api/* module router. */
@@ -175,6 +198,25 @@ export function buildRoutes(deps: AppDeps): Router {
     medicationSafetyService,
     wearablesService,
   );
+  const communicationService = deps.communicationService ?? buildCommunicationService(deps);
+  const voiceAssistant = new VoiceAssistantService({
+    conversations: new ConversationStore(),
+    voiceRepo: deps.voiceRepository,
+    doses: deps.doseRepository,
+    medicines: deps.medicinesRepository,
+    adherence: adherenceService,
+    activity: activityService,
+    games: deps.gamesRepository,
+    emergency: deps.emergencyRepository,
+    family: familyService,
+    users: usersService,
+    communication: communicationService,
+    audit: deps.auditLogger,
+    missedAfterMinutes: deps.reminderConfig.missedDoseGraceMinutes,
+    safety: medicationSafetyService,
+    health: wearablesService,
+    ai: deps.aiOrchestratorClient,
+  });
   const aiService = new AiService(deps.aiOrchestratorClient);
   const internalContextService = new InternalContextService(
     deps.medicinesRepository,
@@ -202,7 +244,11 @@ export function buildRoutes(deps: AppDeps): Router {
     emergencyContactsRoutes(new EmergencyContactsController(emergencyService, familyService), deps.jwt.accessSecret),
   );
   router.use('/api/emergency', emergencyEventsRoutes(new EmergencyEventsController(emergencyService, familyService), deps.jwt.accessSecret));
-  router.use('/api/voice', voiceRoutes(new VoiceController(voiceService, familyService), deps.jwt.accessSecret));
+  router.use('/api/voice', voiceRoutes(new VoiceController(voiceService, familyService, voiceAssistant), deps.jwt.accessSecret));
+  router.use(
+    '/api/communication',
+    communicationRoutes(new CommunicationController(communicationService, deps.iceConfig ?? NO_ICE), deps.jwt.accessSecret),
+  );
   router.use('/api/ai', aiRoutes(new AiController(aiService, familyService), deps.jwt.accessSecret));
   router.use('/internal', internalRoutes(new InternalController(internalContextService), deps.internalApiKey));
   router.use(

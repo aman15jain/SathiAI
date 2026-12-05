@@ -252,6 +252,31 @@ Phase 8's real agent can later sit behind it without any Flutter-side change.
     explicitly confirms before the real SOS fires.
 - **GET /api/voice/interactions** `?elderId=&from=&to=` — defaults to the last 30 days (max 90).
   Same elder-data scoping as every other module.
+- **POST /api/voice/command** — ELDER or CAREGIVER. The conversational assistant. Body (strict)
+  `{ transcript (≤500), language?: "en"|"hi", sessionId?: uuid }`. Returns
+  `{ sessionId, category, type: "information"|"action"|"confirmation"|"question", response,
+  language: "en"|"hi", style: "en"|"hi"|"hinglish", action, expectsReply, awaiting:
+  "CONFIRMATION"|"CHOICE"|"TEXT"|null, options[], refresh[] }`. `action` is null or one of
+  `NAVIGATE {screen, params}`, `GO_BACK`, `TRIGGER_SOS`, `CALL_CONTACT`, `START_CALL {userId, name,
+  media}`, `ANSWER_CALL`, `REJECT_CALL`, `END_CALL`, `STOP_SPEAKING`, `PROFILE_UPDATED`. See
+  [voice-assistant.md](voice-assistant.md).
+
+## Family communication (`/api/communication`, ELDER or CAREGIVER, ACCEPTED links only)
+
+- **GET /contacts** → `{ contacts: [{ userId, name, role, online, unread, lastMessage }] }`
+- **GET /unread** → `{ total, byUser }`
+- **GET /messages/:userId** → `{ messages }` (oldest first; marks incoming as delivered)
+- **POST /messages** `{ recipientId, body (1-1000) }` → 201 `{ message }`
+- **POST /messages/:userId/read** → `{ updated }`
+- **GET /calls** → `{ calls: [{ ...call, direction, otherUserId, otherName, missed, durationSeconds }] }`
+- **GET /ice-servers** → `{ iceServers }` (short-lived TURN credentials when configured)
+
+Socket.IO on the same origin (`auth: { token }`): client events `call:start`, `call:accept`,
+`call:reject`, `call:end`, `call:signal`, `message:send`, `message:read` (all acknowledged with
+`{ ok, ... }` or `{ ok: false, status, error }`); server events `call:incoming`, `call:accepted`,
+`call:answered-elsewhere`, `call:signal`, `call:ended`, `call:missed`, `call:resume`,
+`message:new`, `message:read`, `presence`. Not linked → 403; another user's call → 404. See
+[communication.md](communication.md).
 
 ## AI assistant (Phases 8-9)
 

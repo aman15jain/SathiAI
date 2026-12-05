@@ -1,5 +1,5 @@
 import { createApp } from '../../src/app';
-import type { AppDeps, JwtConfig, ReminderConfig } from '../../src/routes';
+import { buildCommunicationService, type AppDeps, type JwtConfig, type ReminderConfig } from '../../src/routes';
 import { InMemoryActivityRepository } from '../fakes/inMemoryActivity';
 import { InMemoryAuthRepository } from '../fakes/inMemoryAuth';
 import { InMemoryEmergencyRepository } from '../fakes/inMemoryEmergency';
@@ -15,6 +15,7 @@ import { RecordingAuditLogger } from '../fakes/recordingAuditLogger';
 import { InMemoryMedicationSafetyRepository } from '../fakes/inMemoryMedicationSafety';
 import { InMemoryWearablesRepository } from '../fakes/inMemoryWearables';
 import { InMemoryCareProvidersRepository } from '../fakes/inMemoryCareProviders';
+import { InMemoryCommunicationRepository } from '../fakes/inMemoryCommunication';
 import { ClinicalReference } from '../../src/modules/medicationSafety/clinicalReference';
 
 export const testJwtConfig: JwtConfig = {
@@ -46,6 +47,9 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
   const medicationSafety = new InMemoryMedicationSafetyRepository();
   const wearables = new InMemoryWearablesRepository();
   const careProviders = new InMemoryCareProvidersRepository(auth);
+  const communication = new InMemoryCommunicationRepository();
+  const communicationService =
+    overrides.communicationService ?? buildCommunicationService({ communicationRepository: communication, familyRepository: family, notificationsRepository: notifications });
 
   // Mirrors the real PrismaDoseRepository.listActiveSchedules() filter: only active
   // schedules on active (not soft-deleted) medicines.
@@ -82,6 +86,8 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     wearablesRepository: wearables,
     wearableDemoMode: false,
     careProvidersRepository: careProviders,
+    communicationRepository: communication,
+    communicationService,
     auditLogger: audit,
     jwt: testJwtConfig,
     reminderConfig: testReminderConfig,
@@ -105,6 +111,8 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     medicationSafety,
     wearables,
     careProviders,
+    communication,
+    communicationService,
     deps,
   };
 }

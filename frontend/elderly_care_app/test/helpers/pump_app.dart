@@ -3,6 +3,9 @@ import 'package:elderly_care_app/core/services/connectivity_service.dart';
 import 'package:elderly_care_app/core/services/location_service.dart';
 import 'package:elderly_care_app/core/services/phone_service.dart';
 import 'package:elderly_care_app/features/care_providers/data/care_providers_repository.dart';
+import 'package:elderly_care_app/features/communication/data/call_media_engine.dart';
+import 'package:elderly_care_app/features/communication/data/communication_repository.dart';
+import 'package:elderly_care_app/features/communication/data/realtime_service.dart';
 import 'package:elderly_care_app/core/services/voice_input_service.dart';
 import 'package:elderly_care_app/core/services/voice_output_service.dart';
 import 'package:elderly_care_app/core/storage/local_cache.dart';
@@ -26,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fakes/fake_auth_repository.dart';
+import '../fakes/fake_communication.dart';
 import '../fakes/fake_data_repositories.dart';
 import '../fakes/fake_location_service.dart';
 import '../fakes/fake_offline_infra.dart';
@@ -51,6 +55,9 @@ typedef TestHarness = ({
   FakeHealthPlatformService healthPlatform,
   FakeCareProvidersRepository careProviders,
   FakePhoneService phone,
+  FakeRealtimeService realtime,
+  FakeCommunicationRepository communication,
+  FakeCallMediaEngines callEngines,
 });
 
 /// Pumps the full app with every network-touching repository replaced by an in-memory
@@ -91,6 +98,9 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
     healthPlatform: FakeHealthPlatformService(),
     careProviders: FakeCareProvidersRepository(),
     phone: FakePhoneService(),
+    realtime: FakeRealtimeService(),
+    communication: FakeCommunicationRepository(),
+    callEngines: FakeCallMediaEngines(),
   );
   if (restoredSession != null) {
     harness.auth.userToReturn = restoredSession;
@@ -120,6 +130,9 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
         healthPlatformServiceProvider.overrideWithValue(harness.healthPlatform),
         careProvidersRepositoryProvider.overrideWithValue(harness.careProviders),
         phoneServiceProvider.overrideWithValue(harness.phone),
+        realtimeServiceProvider.overrideWithValue(harness.realtime),
+        communicationRepositoryProvider.overrideWithValue(harness.communication),
+        callMediaEngineFactoryProvider.overrideWithValue(harness.callEngines.create),
         localCacheProvider.overrideWithValue(LocalCache(InMemoryKeyValueStore())),
       ],
       child: const ElderlyCareApp(),

@@ -103,3 +103,12 @@ null), nullable `phone` on `elder_profiles` / `caregiver_profiles`, four new `Au
 (`PROFILE_UPDATED`, `CARE_PROVIDER_ADDED/UPDATED/REMOVED`). Applied to the local demo database
 only so far — back up before `npx prisma migrate deploy` on Supabase. See
 [find-care-profile-language.md](find-care-profile-language.md).
+
+## Voice automation + family communication (migration `20261206000000_voice_automation_communication`, additive only)
+
+New tables `direct_messages` and `call_sessions` (metadata only, never audio or video), enums
+`CallMedia` and `CallStatus`, new `VoiceIntentType` values (`DOSE_ACTION`, `REMINDER_MANAGEMENT`,
+`NAVIGATION`, `GAME_CONTROL`, `PROFILE_SETTINGS`, `COMMUNICATION`, `CONVERSATION_CONTROL`),
+`NotificationType.MISSED_CALL` and `AuditAction.VOICE_ACTION_CONFIRMED`. Applied to the local demo
+database only so far; back up before `npx prisma migrate deploy` on Supabase. See
+[voice-assistant.md](voice-assistant.md) and [communication.md](communication.md).

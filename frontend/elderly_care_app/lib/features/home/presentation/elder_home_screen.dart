@@ -23,6 +23,7 @@ import '../../wearables/presentation/wearable_summary_card.dart';
 import '../../medicines/data/medicines_repository.dart';
 import '../../medicines/domain/dose_window.dart';
 import '../../medicines/domain/medicine_models.dart';
+import '../../communication/application/communication_providers.dart';
 
 /// The elder's landing screen — see spec section 34. Talk, Play Game, This Week and
 /// Emergency are all real, working buttons (Phases 5-7).
@@ -176,6 +177,16 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                 label: s.myCareTeam,
                 onTap: () => context.push('/care-providers'),
               ),
+              const SizedBox(height: CareSpacing.md),
+              // Family calls & chat, with the number of unread messages.
+              _HomeTile(
+                icon: Icons.forum_outlined,
+                color: CareColors.accentBlue,
+                background: CareColors.accentBlueSoft,
+                label: s.familyConnect,
+                badge: ref.watch(unreadMessagesProvider).value?.total ?? 0,
+                onTap: () => context.push('/connect'),
+              ),
               const SizedBox(height: CareSpacing.lg),
               MedicineSafetySummaryCard(elderId: null, onOpen: () => context.push('/medicines/safety')),
               const SizedBox(height: CareSpacing.lg),
@@ -243,12 +254,13 @@ class _TalkCard extends StatelessWidget {
 }
 
 class _HomeTile extends StatelessWidget {
-  const _HomeTile({required this.icon, required this.color, required this.background, required this.label, required this.onTap});
+  const _HomeTile({required this.icon, required this.color, required this.background, required this.label, required this.onTap, this.badge = 0});
   final IconData icon;
   final Color color;
   final Color background;
   final String label;
   final VoidCallback onTap;
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +275,7 @@ class _HomeTile extends StatelessWidget {
               CareIconTile(icon: icon, color: color, background: background, size: 44),
               const SizedBox(width: CareSpacing.md),
               Expanded(child: Text(label, style: Theme.of(context).textTheme.titleSmall)),
+              if (badge > 0) Badge(label: Text('$badge'), largeSize: 26, textStyle: const TextStyle(fontSize: 15)),
             ],
           ),
         ),

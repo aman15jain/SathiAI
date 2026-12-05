@@ -42,7 +42,11 @@ Google Health Connect / Apple Health (consented, read-only, caregiver sharing op
 hardware-free local demo mode — see [docs/wearables.md](docs/wearables.md). Phase 15 turns the
 "coming soon" placeholders into working features: Find Care (the family's own care providers, with
 call/WhatsApp), Edit Profile, and a Hindi language option for the elder screens and voice — see
-[docs/find-care-profile-language.md](docs/find-care-profile-language.md). See
+[docs/find-care-profile-language.md](docs/find-care-profile-language.md). The voice assistant is
+now conversational and reaches every module in English, Hindi and Hinglish, with confirmations
+and no autonomous medical or SOS actions — see [docs/voice-assistant.md](docs/voice-assistant.md);
+linked family can voice call, video call and chat in the app (WebRTC + Socket.IO) — see
+[docs/communication.md](docs/communication.md). See
 [docs/architecture.md](docs/architecture.md), [docs/ai-architecture.md](docs/ai-architecture.md)
 and [docs/setup.md](docs/setup.md#production-deployment-phase-12) for the full production checklist.
 
@@ -66,4 +70,4 @@ Without Docker, per-service instructions, and **production deployment**:
 
 ## Docs
 
-[Architecture](docs/architecture.md) · [Setup](docs/setup.md) · [API](docs/api.md) · [Database](docs/database.md) · [AI architecture](docs/ai-architecture.md) · [Medication safety](docs/medication-safety.md) · [Wearables & demo mode](docs/wearables.md) · [Find Care, profile & Hindi](docs/find-care-profile-language.md)
+[Architecture](docs/architecture.md) · [Setup](docs/setup.md) · [API](docs/api.md) · [Database](docs/database.md) · [AI architecture](docs/ai-architecture.md) · [Medication safety](docs/medication-safety.md) · [Wearables & demo mode](docs/wearables.md) · [Find Care, profile & Hindi](docs/find-care-profile-language.md) · [Voice assistant](docs/voice-assistant.md) · [Family calls & chat](docs/communication.md)

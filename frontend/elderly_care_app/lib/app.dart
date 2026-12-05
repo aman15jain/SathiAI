@@ -6,6 +6,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/care_theme.dart';
 import 'features/auth/application/auth_controller.dart';
 import 'features/auth/domain/app_user.dart';
+import 'features/communication/presentation/communication_bootstrap.dart';
 
 class ElderlyCareApp extends ConsumerWidget {
   const ElderlyCareApp({super.key});
@@ -29,6 +30,8 @@ class ElderlyCareApp extends ConsumerWidget {
       locale: locale,
       supportedLocales: AppStrings.supportedLocales,
       localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+      // Keeps the live call/chat connection and opens the call screen when a call rings.
+      builder: (context, child) => CommunicationBootstrap(child: child ?? const SizedBox.shrink()),
     );
   }
 }
