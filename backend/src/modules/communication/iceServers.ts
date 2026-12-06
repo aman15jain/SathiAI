@@ -15,6 +15,16 @@ export interface IceConfig {
   turnCredential: string;
   /** coturn `static-auth-secret`: when set, short-lived credentials are generated per user. */
   turnSecret: string;
+  /**
+   * Testing switch: tell the apps to use only TURN relay candidates, so a call between two
+   * devices on the same network still proves the TURN server works (WEBRTC_FORCE_RELAY).
+   */
+  forceRelay?: boolean;
+}
+
+/** The RTCPeerConnection `iceTransportPolicy` the apps should use. */
+export function iceTransportPolicy(config: IceConfig): 'all' | 'relay' {
+  return config.forceRelay && split(config.turnUrls).length > 0 ? 'relay' : 'all';
 }
 
 const split = (s: string) =>

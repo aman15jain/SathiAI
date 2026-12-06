@@ -68,16 +68,43 @@ jobs:
         # (a real release build needs signing config this pipeline deliberately doesn't hold).
         # Retried with back-off only when the failure was a download error (Maven Central
         # intermittently answers 429 Too Many Requests); a real build error fails immediately.
+        # SATHI_TEST_API_URL (optional repository variable, e.g. https://sathi-test.example.org)
+        # points the downloadable test APK at a reachable server; empty keeps the emulator default.
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
-            flutter build apk --debug 2>&1 | tee build.log && exit 0
+            flutter build apk --debug --dart-define=API_BASE_URL=${{ vars.SATHI_TEST_API_URL }} 2>&1 | tee build.log && exit 0
             grep -qE "429|Too Many Requests|Could not GET|downloading artifacts" build.log || exit 1
             [ "$attempt" -lt 3 ] || break
             echo "Build attempt $attempt failed; retrying in $((attempt * 60))s..."
             sleep $((attempt * 60))
           done
           exit 1
+      - uses: actions/upload-artifact@v4
+        # Download from the run's "Artifacts" section to install on a phone for the
+        # two-device call test (docs/communication.md).
+        with:
+          name: sathi-debug-apk
+          path: frontend/elderly_care_app/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  flutter-ios:
+    # iOS can only be built on macOS. Unsigned: proves the project (including flutter_webrtc
+    # and the camera/microphone usage strings) compiles; installing on a device needs an
+    # Apple developer signing identity, which CI deliberately doesn't hold.
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend/elderly_care_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'  # same pin as the Android job
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --debug --no-codesign
 
   prisma-validate:
     runs-on: ubuntu-latest

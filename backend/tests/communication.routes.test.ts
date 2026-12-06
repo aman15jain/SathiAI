@@ -2,7 +2,7 @@ import request from 'supertest';
 import type { Express } from 'express';
 import { describe, expect, it } from 'vitest';
 import { buildTestApp } from './helpers/buildTestApp';
-import { iceServersFor } from '../src/modules/communication/iceServers';
+import { iceServersFor, iceTransportPolicy } from '../src/modules/communication/iceServers';
 
 const elder = { email: 'elder@example.com', password: 'correct-horse-1', role: 'ELDER', fullName: 'Grandma Rose' };
 const caregiver = { email: 'caregiver@example.com', password: 'correct-horse-2', role: 'CAREGIVER', fullName: 'Alex' };
@@ -89,6 +89,17 @@ describe('family communication REST API', () => {
     expect((await request(app).get('/api/communication/calls').set(auth(ids.elderToken))).body.calls).toEqual([]);
     const ice = await request(app).get('/api/communication/ice-servers').set(auth(ids.elderToken));
     expect(ice.body.iceServers).toEqual([{ urls: ['stun:stun.example.org:3478'] }]);
+    expect(ice.body.iceTransportPolicy).toBe('all');
+  });
+
+  it('tells the apps to use only the TURN relay when WEBRTC_FORCE_RELAY is on', async () => {
+    const { app } = buildTestApp({
+      iceConfig: { stunUrls: '', turnUrls: 'turn:turn.example.org:3478', turnUsername: '', turnCredential: '', turnSecret: 's', forceRelay: true },
+    });
+    const ids = await setup(app);
+    const ice = await request(app).get('/api/communication/ice-servers').set(auth(ids.elderToken));
+    expect(ice.body.iceTransportPolicy).toBe('relay');
+    expect(ice.body.iceServers[0]).toMatchObject({ urls: ['turn:turn.example.org:3478'] });
   });
 });
 
@@ -96,6 +107,9 @@ describe('iceServersFor', () => {
   it('generates short-lived coturn credentials from a shared secret', () => {
     const servers = iceServersFor('user-1', { stunUrls: '', turnUrls: 'turn:turn.example.org:3478', turnUsername: '', turnCredential: '', turnSecret: 'secret' }, 1_000_000, 60);
     expect(servers).toEqual([{ urls: ['turn:turn.example.org:3478'], username: '1060:user-1', credential: expect.any(String) }]);
+  });
+  it('never forces relay without a TURN server (the call could not connect)', () => {
+    expect(iceTransportPolicy({ stunUrls: 'stun:s', turnUrls: '', turnUsername: '', turnCredential: '', turnSecret: '', forceRelay: true })).toBe('all');
   });
   it('uses static TURN credentials only when both are set', () => {
     expect(iceServersFor('u', { stunUrls: '', turnUrls: 'turn:t', turnUsername: 'a', turnCredential: '', turnSecret: '' })).toEqual([]);

@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import type { CommunicationService } from './communication.service';
-import { iceServersFor, type IceConfig } from './iceServers';
+import { iceServersFor, iceTransportPolicy, type IceConfig } from './iceServers';
 
 export class CommunicationController {
   constructor(
@@ -64,6 +64,6 @@ export class CommunicationController {
   };
 
   iceServers: RequestHandler = (req, res) => {
-    res.json({ success: true, iceServers: iceServersFor(req.auth!.userId, this.ice) });
+    res.json({ success: true, iceServers: iceServersFor(req.auth!.userId, this.ice), iceTransportPolicy: iceTransportPolicy(this.ice) });
   };
 }

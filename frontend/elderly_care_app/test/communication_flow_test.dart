@@ -177,6 +177,22 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('uses relay-only WebRTC when the server asks for it (TURN test mode)', (tester) async {
+    final h = await _login(tester);
+    h.communication.relayOnly = true;
+    h.realtime.acks['call:start'] = (_) => {'ok': true, 'available': true, 'call': _call('RINGING')};
+    await _openConnect(tester);
+    await tester.tap(find.byKey(const ValueKey('call-$_asha')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Call').last);
+    await tester.pumpAndSettle();
+    expect(h.callEngines.last.relayOnly, isTrue);
+    await tester.tap(find.text('End call'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('declining an incoming call tells the server', (tester) async {
     final h = await _login(tester);
     h.realtime.push('call:incoming', {

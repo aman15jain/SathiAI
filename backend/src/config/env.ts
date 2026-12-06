@@ -50,6 +50,8 @@ const schema = z.object({
   WEBRTC_TURN_CREDENTIAL: z.string().default(''),
   // coturn static-auth-secret: when set, short-lived TURN credentials are generated per user.
   WEBRTC_TURN_SECRET: z.string().default(''),
+  // Testing only: make every call go through the TURN relay (proves TURN works on one network).
+  WEBRTC_FORCE_RELAY: z.enum(['true', 'false']).default('false'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -63,6 +65,11 @@ if (parsed.data.WEARABLE_DEMO_MODE === 'true' && parsed.data.NODE_ENV === 'produ
   process.exit(1);
 }
 
+if (parsed.data.WEBRTC_FORCE_RELAY === 'true' && !parsed.data.WEBRTC_TURN_URLS.trim()) {
+  console.error('WEBRTC_FORCE_RELAY=true needs WEBRTC_TURN_URLS: with no TURN server no call could connect.');
+  process.exit(1);
+}
+
 export const env = {
   ...parsed.data,
   wearableDemoMode: parsed.data.WEARABLE_DEMO_MODE === 'true',
@@ -72,6 +79,7 @@ export const env = {
     turnUsername: parsed.data.WEBRTC_TURN_USERNAME,
     turnCredential: parsed.data.WEBRTC_TURN_CREDENTIAL,
     turnSecret: parsed.data.WEBRTC_TURN_SECRET,
+    forceRelay: parsed.data.WEBRTC_FORCE_RELAY === 'true',
   },
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((s) => s.trim())

@@ -67,6 +67,13 @@ services:
       MISSED_DOSE_GRACE_MINUTES: ${MISSED_DOSE_GRACE_MINUTES:-60}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
       REMINDER_SWEEP_INTERVAL_MINUTES: ${REMINDER_SWEEP_INTERVAL_MINUTES:-15}
+      # Family calls (docs/communication.md). Empty = same-network calls only.
+      WEBRTC_STUN_URLS: ${WEBRTC_STUN_URLS:-}
+      WEBRTC_TURN_URLS: ${WEBRTC_TURN_URLS:-}
+      WEBRTC_TURN_USERNAME: ${WEBRTC_TURN_USERNAME:-}
+      WEBRTC_TURN_CREDENTIAL: ${WEBRTC_TURN_CREDENTIAL:-}
+      WEBRTC_TURN_SECRET: ${WEBRTC_TURN_SECRET:-}
+      WEBRTC_FORCE_RELAY: ${WEBRTC_FORCE_RELAY:-false}
     ports:
       - "4000:4000"
     depends_on:
@@ -74,6 +81,24 @@ services:
         condition: service_healthy
       agentic-ai:
         condition: service_started
+
+  # Optional TURN relay for testing family calls through a relay (docs/communication.md):
+  #   docker compose --profile turn up -d coturn
+  # then set WEBRTC_TURN_URLS=turn:localhost:3478, WEBRTC_TURN_SECRET (same value) and,
+  # to force every call through it, WEBRTC_FORCE_RELAY=true. Development only: plain TURN
+  # (no TLS) and a narrow relay port range so Docker Desktop can publish it.
+  coturn:
+    image: coturn/coturn:4.6
+    profiles: ["turn"]
+    command: >-
+      -n --log-file=stdout --listening-port=3478 --fingerprint
+      --use-auth-secret --static-auth-secret=${WEBRTC_TURN_SECRET:-change_me_turn_secret}
+      --realm=${TURN_REALM:-sathi.local} --min-port=49160 --max-port=49200
+      --no-cli --no-multicast-peers --no-tls --no-dtls
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49160-49200:49160-49200/udp"
 
 volumes:
   pgdata:
