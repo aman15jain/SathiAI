@@ -1355,9 +1355,20 @@ class FindCareSection extends ConsumerWidget {
             const SizedBox(height: CareSpacing.sm),
             Text("Couldn't load care providers. Pull down to try again.", style: CareText.cardBody.copyWith(color: CareColors.danger, fontSize: 14)),
           ],
+          if (elder != null) ...[
+            const SizedBox(height: CareSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => context.push('/find-caregivers?elderId=${elder.elderId}'),
+                icon: const Icon(Icons.person_search_outlined),
+                label: Text('Find verified caregivers for ${elder.displayName}'),
+              ),
+            ),
+          ],
           const SizedBox(height: CareSpacing.md),
           Text(
-            "Only people your family adds. SathiAI doesn't recommend, verify or book providers.",
+            "Saved above: only people your family adds. Verified caregivers are booked from Find Caregivers.",
             style: CareText.cardBody.copyWith(fontSize: 13, color: CareColors.textMuted),
           ),
         ],

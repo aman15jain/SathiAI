@@ -80,6 +80,10 @@ import { CareProvidersController } from '../modules/careProviders/careProviders.
 import { careProvidersRoutes } from '../modules/careProviders/careProviders.routes';
 import { CareProvidersService } from '../modules/careProviders/careProviders.service';
 import type { CareProvidersRepository } from '../modules/careProviders/careProviders.types';
+import { FindCaregiversController } from '../modules/findCaregivers/findCaregivers.controller';
+import { careBookingsRoutes, professionalsRoutes } from '../modules/findCaregivers/findCaregivers.routes';
+import { FindCaregiversService } from '../modules/findCaregivers/findCaregivers.service';
+import type { FindCaregiversRepository } from '../modules/findCaregivers/findCaregivers.types';
 import { AttachmentSigner } from '../modules/communication/communication.attachments';
 import { buildCardSources } from '../modules/communication/communication.cards';
 import { CommunicationController } from '../modules/communication/communication.controller';
@@ -124,6 +128,8 @@ export interface AppDeps extends HealthDeps {
   wearableDemoMode: boolean;
   /** Phase 15: Find Care — the family's own care providers. */
   careProvidersRepository: CareProvidersRepository;
+  /** Find Caregivers: professional listings, bookings, reviews and favourites. */
+  findCaregiversRepository: FindCaregiversRepository;
   /** Phase 16: family messages and call metadata. */
   communicationRepository: CommunicationRepository;
   /** Built by server.ts so the Socket.IO gateway shares it; built here when absent (REST-only tests). */
@@ -315,6 +321,18 @@ export function buildRoutes(deps: AppDeps): Router {
       deps.jwt.accessSecret,
     ),
   );
+  const findCaregiversController = new FindCaregiversController(
+    new FindCaregiversService({
+      repo: deps.findCaregiversRepository,
+      family: deps.familyRepository,
+      access: familyService,
+      photos: deps.usersRepository,
+      notifications: notificationsService,
+      audit: deps.auditLogger,
+    }),
+  );
+  router.use('/api/professionals', professionalsRoutes(findCaregiversController, deps.jwt.accessSecret));
+  router.use('/api/care-bookings', careBookingsRoutes(findCaregiversController, deps.jwt.accessSecret));
   router.use(
     '/api/family/dashboard',
     caregiverDashboardRoutes(new CaregiverDashboardController(caregiverDashboardService), deps.jwt.accessSecret),

@@ -12,6 +12,9 @@ class PhoneService {
     return launchUrl(uri);
   }
 
+  /// Opens the SMS app with [phoneNumber] filled in.
+  Future<bool> sms(String phoneNumber) => launchUrl(Uri(scheme: 'sms', path: phoneNumber));
+
   /// Opens a WhatsApp chat with [internationalDigits] (country code + number, digits only).
   Future<bool> openWhatsApp(String internationalDigits) {
     return launchUrl(Uri.https('wa.me', '/$internationalDigits'), mode: LaunchMode.externalApplication);

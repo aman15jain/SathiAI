@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 import { AppError } from '../errors/AppError';
 import { verifyAccessToken } from '../utils/tokens';
 
-export type AppRole = 'ELDER' | 'CAREGIVER' | 'ADMIN';
+export type AppRole = 'ELDER' | 'CAREGIVER' | 'PROFESSIONAL' | 'ADMIN';
 
 export interface AuthContext {
   userId: string;

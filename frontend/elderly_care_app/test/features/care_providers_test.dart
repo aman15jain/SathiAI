@@ -65,7 +65,9 @@ void main() {
     expect(find.bySemanticsLabel('Physiotherapy, 1 saved'), findsOneWidget);
     expect(find.bySemanticsLabel('Companion Care, Add'), findsOneWidget);
     expect(find.text('See all (2)'), findsOneWidget);
-    expect(find.textContaining("doesn't recommend, verify or book"), findsOneWidget);
+    // The family's own list stays separate from booking verified caregivers.
+    expect(find.textContaining('only people your family adds'), findsOneWidget);
+    expect(find.textContaining('Find verified caregivers for'), findsOneWidget);
     expect(find.textContaining('₹'), findsNothing);
     expect(find.textContaining('rating'), findsNothing);
   });
@@ -156,6 +158,8 @@ void main() {
 
     final tile = find.text('My care team');
     await tester.scrollUntilVisible(tile, 250, scrollable: find.byType(Scrollable).first);
+    await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(tile);
     await tester.pumpAndSettle();
 
@@ -175,6 +179,8 @@ void main() {
     await pumpApp(tester, restoredSession: _elder);
     final tile = find.text('My care team');
     await tester.scrollUntilVisible(tile, 250, scrollable: find.byType(Scrollable).first);
+    await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.textContaining('No care providers saved yet'), findsOneWidget);

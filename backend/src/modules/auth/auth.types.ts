@@ -6,7 +6,7 @@ export type UserRecord = User;
 export interface RegisterInput {
   email: string;
   password: string;
-  role: 'ELDER' | 'CAREGIVER';
+  role: 'ELDER' | 'CAREGIVER' | 'PROFESSIONAL';
   fullName: string;
   preferredLanguage?: string;
 }

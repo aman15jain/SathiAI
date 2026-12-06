@@ -8,7 +8,7 @@ export class PrismaUsersRepository implements UsersRepository {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       // Only the photo's timestamp: the image bytes are never loaded with the profile.
-      include: { elderProfile: true, caregiverProfile: true, photo: { select: { updatedAt: true } } },
+      include: { elderProfile: true, caregiverProfile: true, professionalProfile: { select: { fullName: true, phone: true } }, photo: { select: { updatedAt: true } } },
     });
     if (!user) return null;
     return {
@@ -16,8 +16,8 @@ export class PrismaUsersRepository implements UsersRepository {
       email: user.email,
       role: user.role,
       preferredLanguage: user.preferredLanguage,
-      fullName: user.elderProfile?.fullName ?? user.caregiverProfile?.fullName ?? null,
-      phone: user.elderProfile?.phone ?? user.caregiverProfile?.phone ?? null,
+      fullName: user.elderProfile?.fullName ?? user.caregiverProfile?.fullName ?? user.professionalProfile?.fullName ?? null,
+      phone: user.elderProfile?.phone ?? user.caregiverProfile?.phone ?? user.professionalProfile?.phone ?? null,
       notifyOnMissedDose: user.caregiverProfile?.notifyOnMissedDose,
       memberSince: user.createdAt.toISOString(),
       photoUpdatedAt: user.photo?.updatedAt.toISOString() ?? null,
@@ -54,6 +54,7 @@ export class PrismaUsersRepository implements UsersRepository {
       if (Object.keys(profileData).length === 0) return;
       if (user.role === 'ELDER') await tx.elderProfile.updateMany({ where: { userId }, data: profileData });
       if (user.role === 'CAREGIVER') await tx.caregiverProfile.updateMany({ where: { userId }, data: profileData });
+      if (user.role === 'PROFESSIONAL') await tx.professionalProfile.updateMany({ where: { userId }, data: profileData });
     });
   }
 

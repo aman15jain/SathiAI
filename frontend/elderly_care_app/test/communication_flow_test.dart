@@ -55,8 +55,8 @@ Future<void> _openConnect(WidgetTester tester) async {
   final tile = find.text('Family Calls & Chat');
   final list = find.byType(Scrollable).first;
   await tester.scrollUntilVisible(tile, 300, scrollable: list);
-  // Move it clear of the bottom navigation bar.
-  await tester.drag(list, const Offset(0, -250));
+  // Centre it, clear of the bottom navigation bar, whatever else the home screen shows.
+  await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(tile);
   await tester.pumpAndSettle();

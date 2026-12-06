@@ -3,8 +3,9 @@ import { z } from 'zod';
 export const registerSchema = z.object({
   body: z.object({
     email: z.string().trim().toLowerCase().email('Enter a valid email address'),
-    // Self-registration is limited to ELDER/CAREGIVER; admins are provisioned separately.
-    role: z.enum(['ELDER', 'CAREGIVER']),
+    // Self-registration: elders, family caregivers and care professionals (Find Caregivers).
+    // Admins are provisioned separately.
+    role: z.enum(['ELDER', 'CAREGIVER', 'PROFESSIONAL']),
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')

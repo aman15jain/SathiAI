@@ -27,6 +27,10 @@ export class PrismaAuthRepository implements AuthRepository {
         await tx.elderProfile.create({ data: { userId: user.id, fullName: input.fullName } });
       } else if (input.role === 'CAREGIVER') {
         await tx.caregiverProfile.create({ data: { userId: user.id, fullName: input.fullName } });
+      } else if (input.role === 'PROFESSIONAL') {
+        // Starts unlisted and unverified: families can't see it until the professional publishes
+        // it and an admin verifies it.
+        await tx.professionalProfile.create({ data: { userId: user.id, fullName: input.fullName } });
       }
       return user;
     });

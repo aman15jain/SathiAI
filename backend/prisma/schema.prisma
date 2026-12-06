@@ -18,6 +18,9 @@ datasource db {
 enum Role {
   ELDER
   CAREGIVER
+  /// Find Caregivers: a professional (nurse, physio, attendant...) who lists their own services
+  /// and takes bookings. Never linked to an elder's records: they only see their own bookings.
+  PROFESSIONAL
   ADMIN
 }
 
@@ -66,6 +69,15 @@ enum AuditAction {
   HEALTH_RECORD_ADDED
   HEALTH_RECORD_UPDATED
   HEALTH_RECORD_DELETED
+  PROFESSIONAL_PROFILE_UPDATED
+  PROFESSIONAL_VERIFICATION_CHANGED
+  CARE_BOOKING_CREATED
+  CARE_BOOKING_UPDATED
+  CARE_BOOKING_RESCHEDULED
+  CARE_BOOKING_CANCELLED
+  CARE_BOOKING_COMPLETED
+  CARE_BOOKING_PAID
+  CARE_REVIEW_ADDED
 }
 
 /// The lifecycle of one scheduled dose. Every transition is deterministic backend
@@ -90,6 +102,8 @@ enum NotificationType {
   INCOMING_CALL
   /// Messages: a family message arrived while the recipient was offline (one unread notice per sender).
   NEW_MESSAGE
+  /// Find Caregivers: a booking was made, changed or cancelled, or starts soon.
+  CARE_BOOKING
 }
 
 /// Phase 13 (medication safety). What a deterministic safety rule found — never an LLM
@@ -293,6 +307,17 @@ model User {
   receivedMessages DirectMessage[] @relation("MessagesReceived")
   outgoingCalls    CallSession[]   @relation("CallsMade")
   incomingCalls    CallSession[]   @relation("CallsReceived")
+
+  professionalProfile   ProfessionalProfile?
+  verifiedProfessionals ProfessionalProfile[]  @relation("ProfessionalVerifiedBy")
+  careBookingsAsPro     CareBooking[]          @relation("BookingProfessional")
+  careBookingsAsElder   CareBooking[]          @relation("BookingElder")
+  careBookingsMade      CareBooking[]          @relation("BookingBookedBy")
+  careBookingsCancelled CareBooking[]          @relation("BookingCancelledBy")
+  careReviewsWritten    CareReview[]           @relation("ReviewAuthor")
+  careReviewsReceived   CareReview[]           @relation("ReviewProfessional")
+  favoriteProfessionals FavoriteProfessional[] @relation("FavoriteOwner")
+  favoritedBy           FavoriteProfessional[] @relation("FavoriteProfessional")
 
   @@map("users")
 }
@@ -950,4 +975,156 @@ model CallSession {
   @@index([callerId, createdAt])
   @@index([calleeId, createdAt])
   @@map("call_sessions")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Find Caregivers: professionals list themselves, an ADMIN verifies them, elders and linked family
+// caregivers book a published time slot. SathiAI never takes payment: the family pays the
+// professional directly and the professional marks the booking paid.
+
+/// A professional's own listing. Shown to families only when they published it (isListed) AND an
+/// admin verified it (verifiedAt).
+model ProfessionalProfile {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @unique @map("user_id") @db.Uuid
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName        String            @map("full_name")
+  /// Shown to signed-in families so they can call or message before and after booking.
+  phone           String?
+  /// e.g. "Elder Care Specialist".
+  headline        String?
+  about           String?
+  primaryService  CareServiceType   @default(ELDER_CARE) @map("primary_service")
+  serviceTypes    CareServiceType[] @map("service_types")
+  /// Short skill tags, e.g. "Medication Support".
+  skills          String[]
+  city            String?
+  /// In paise (Rs 500 = 50000). Null until the professional sets a rate; unpriced profiles can't be booked.
+  hourlyRatePaise Int?              @map("hourly_rate_paise")
+  yearsExperience Int?              @map("years_experience")
+  isListed        Boolean           @default(false) @map("is_listed")
+  verifiedAt      DateTime?         @map("verified_at")
+  verifiedById    String?           @map("verified_by_id") @db.Uuid
+  verifiedBy      User?             @relation("ProfessionalVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  services     ProfessionalService[]
+  availability ProfessionalAvailability[]
+
+  @@index([isListed, verifiedAt])
+  @@map("professional_profiles")
+}
+
+/// One service a professional offers ("Personal Care: bathing, grooming, hygiene support").
+model ProfessionalService {
+  id             String              @id @default(uuid()) @db.Uuid
+  professionalId String              @map("professional_id") @db.Uuid
+  professional   ProfessionalProfile @relation(fields: [professionalId], references: [userId], onDelete: Cascade)
+  title          String
+  description    String?
+  sortOrder      Int                 @default(0) @map("sort_order")
+  bookings       CareBooking[]
+
+  @@index([professionalId])
+  @@map("professional_services")
+}
+
+/// A weekly one-hour slot the professional takes bookings in, in APP_TIMEZONE local time.
+model ProfessionalAvailability {
+  id             String              @id @default(uuid()) @db.Uuid
+  professionalId String              @map("professional_id") @db.Uuid
+  professional   ProfessionalProfile @relation(fields: [professionalId], references: [userId], onDelete: Cascade)
+  /// 0 = Sunday ... 6 = Saturday.
+  weekday        Int
+  /// Minutes after local midnight the slot starts (9:00 AM = 540).
+  startMinute    Int                 @map("start_minute")
+
+  @@unique([professionalId, weekday, startMinute])
+  @@map("professional_availability")
+}
+
+enum CareBookingStatus {
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum CarePaymentStatus {
+  UNPAID
+  PAID
+}
+
+/// One booked visit. Price and service are copied at booking time so later profile edits never
+/// change what the family agreed to. A partial unique index (migration SQL) stops two active
+/// bookings for the same professional and start time.
+model CareBooking {
+  id                 String               @id @default(uuid()) @db.Uuid
+  professionalId     String               @map("professional_id") @db.Uuid
+  professional       User                 @relation("BookingProfessional", fields: [professionalId], references: [id], onDelete: Cascade)
+  elderId            String               @map("elder_id") @db.Uuid
+  elder              User                 @relation("BookingElder", fields: [elderId], references: [id], onDelete: Cascade)
+  bookedById         String?              @map("booked_by_id") @db.Uuid
+  bookedBy           User?                @relation("BookingBookedBy", fields: [bookedById], references: [id], onDelete: SetNull)
+  serviceId          String?              @map("service_id") @db.Uuid
+  service            ProfessionalService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serviceTitle       String               @map("service_title")
+  serviceDescription String?              @map("service_description")
+  startAt            DateTime             @map("start_at")
+  endAt              DateTime             @map("end_at")
+  address            String
+  notes              String?
+  hourlyRatePaise    Int                  @map("hourly_rate_paise")
+  totalPaise         Int                  @map("total_paise")
+  /// Always "DIRECT": the family pays the professional (cash/UPI); no money moves through SathiAI.
+  paymentMethod      String               @default("DIRECT") @map("payment_method")
+  paymentStatus      CarePaymentStatus    @default(UNPAID) @map("payment_status")
+  paidAt             DateTime?            @map("paid_at")
+  status             CareBookingStatus    @default(CONFIRMED)
+  cancelledAt        DateTime?            @map("cancelled_at")
+  cancelledById      String?              @map("cancelled_by_id") @db.Uuid
+  cancelledBy        User?                @relation("BookingCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelReason       String?              @map("cancel_reason")
+  completedAt        DateTime?            @map("completed_at")
+  /// Set when the "starts in 30 minutes" reminder went out, so it is sent once.
+  reminderSentAt     DateTime?            @map("reminder_sent_at")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  review CareReview?
+
+  @@index([professionalId, startAt])
+  @@index([elderId, startAt])
+  @@index([status, startAt])
+  @@map("care_bookings")
+}
+
+/// One review per completed booking, by the elder or the family caregiver who booked it.
+model CareReview {
+  id             String      @id @default(uuid()) @db.Uuid
+  bookingId      String      @unique @map("booking_id") @db.Uuid
+  booking        CareBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  professionalId String      @map("professional_id") @db.Uuid
+  professional   User        @relation("ReviewProfessional", fields: [professionalId], references: [id], onDelete: Cascade)
+  authorId       String?     @map("author_id") @db.Uuid
+  author         User?       @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  /// 1-5 stars.
+  rating         Int
+  comment        String?
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  @@index([professionalId, createdAt])
+  @@map("care_reviews")
+}
+
+/// A professional an elder or family caregiver saved (the heart).
+model FavoriteProfessional {
+  userId         String   @map("user_id") @db.Uuid
+  user           User     @relation("FavoriteOwner", fields: [userId], references: [id], onDelete: Cascade)
+  professionalId String   @map("professional_id") @db.Uuid
+  professional   User     @relation("FavoriteProfessional", fields: [professionalId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@id([userId, professionalId])
+  @@map("favorite_professionals")
 }

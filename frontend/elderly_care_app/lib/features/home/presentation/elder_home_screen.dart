@@ -170,12 +170,32 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
               ),
               const SizedBox(height: CareSpacing.md),
               // Find Care: the providers the family saved for this elder (read-only here).
-              _HomeTile(
-                icon: Icons.medical_services_outlined,
-                color: CareColors.primary,
-                background: CareColors.primarySoft,
-                label: s.myCareTeam,
-                onTap: () => context.push('/care-providers'),
+              // Find Care: the family's own providers (read-only) and booking verified caregivers.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _HomeTile(
+                        icon: Icons.medical_services_outlined,
+                        color: CareColors.primary,
+                        background: CareColors.primarySoft,
+                        label: s.myCareTeam,
+                        onTap: () => context.push('/care-providers'),
+                      ),
+                    ),
+                    const SizedBox(width: CareSpacing.md),
+                    Expanded(
+                      child: _HomeTile(
+                        icon: Icons.person_search_outlined,
+                        color: CareColors.accentViolet,
+                        background: CareColors.accentVioletSoft,
+                        label: 'Find Caregivers',
+                        onTap: () => context.push('/find-caregivers'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: CareSpacing.md),
               // Family calls & chat, with the number of unread messages.

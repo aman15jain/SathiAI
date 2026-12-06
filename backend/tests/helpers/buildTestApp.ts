@@ -15,6 +15,7 @@ import { RecordingAuditLogger } from '../fakes/recordingAuditLogger';
 import { InMemoryMedicationSafetyRepository } from '../fakes/inMemoryMedicationSafety';
 import { InMemoryWearablesRepository } from '../fakes/inMemoryWearables';
 import { InMemoryCareProvidersRepository } from '../fakes/inMemoryCareProviders';
+import { InMemoryFindCaregiversRepository } from '../fakes/inMemoryFindCaregivers';
 import { InMemoryCommunicationRepository } from '../fakes/inMemoryCommunication';
 import { ClinicalReference } from '../../src/modules/medicationSafety/clinicalReference';
 
@@ -47,6 +48,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
   const medicationSafety = new InMemoryMedicationSafetyRepository();
   const wearables = new InMemoryWearablesRepository();
   const careProviders = new InMemoryCareProvidersRepository(auth);
+  const findCaregivers = new InMemoryFindCaregiversRepository(auth);
   const communication = new InMemoryCommunicationRepository();
   const communicationService =
     overrides.communicationService ??
@@ -99,6 +101,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     wearablesRepository: wearables,
     wearableDemoMode: false,
     careProvidersRepository: careProviders,
+    findCaregiversRepository: findCaregivers,
     communicationRepository: communication,
     communicationService,
     auditLogger: audit,
@@ -124,6 +127,7 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
     medicationSafety,
     wearables,
     careProviders,
+    findCaregivers,
     communication,
     communicationService,
     deps,

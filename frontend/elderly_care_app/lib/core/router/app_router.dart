@@ -12,6 +12,9 @@ import '../../features/care_providers/domain/care_provider.dart';
 import '../../features/care_providers/presentation/care_provider_form_screen.dart';
 import '../../features/care_providers/presentation/care_providers_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_intro_screen.dart';
+import '../../features/find_caregivers/presentation/booking_confirmation_screen.dart';
+import '../../features/find_caregivers/presentation/caregiver_profile_screen.dart';
+import '../../features/find_caregivers/presentation/find_caregivers_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_welcome_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/communication/presentation/call_screen.dart';
@@ -138,6 +141,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/care-providers/:elderId/edit',
         builder: (context, state) => CareProviderFormScreen(elderId: state.pathParameters['elderId']!, existing: state.extra as CareProvider?),
+      ),
+      // Find Caregivers: verified professionals, their profile, and a booking's confirmation.
+      // ?elderId= is set when a family caregiver books for a linked loved one.
+      GoRoute(
+        path: '/find-caregivers',
+        builder: (context, state) =>
+            FindCaregiversScreen(elderId: state.uri.queryParameters['elderId'], initialService: state.uri.queryParameters['service']),
+      ),
+      GoRoute(
+        path: '/find-caregivers/:id',
+        builder: (context, state) => CaregiverProfileScreen(professionalId: state.pathParameters['id']!, elderId: state.uri.queryParameters['elderId']),
+      ),
+      GoRoute(
+        path: '/care-bookings/:id',
+        builder: (context, state) => BookingConfirmationScreen(bookingId: state.pathParameters['id']!, justBooked: state.uri.queryParameters['confirmed'] == '1'),
       ),
       // Phase 1 connectivity check, kept reachable for diagnostics.
       GoRoute(path: '/diagnostics', builder: (context, state) => const HealthScreen()),

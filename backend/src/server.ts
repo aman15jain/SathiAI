@@ -27,6 +27,8 @@ import { ClinicalReference } from './modules/medicationSafety/clinicalReference'
 import { PrismaMedicationSafetyRepository } from './modules/medicationSafety/medicationSafety.repository';
 import { PrismaWearablesRepository } from './modules/wearables/wearables.repository';
 import { PrismaCareProvidersRepository } from './modules/careProviders/careProviders.repository';
+import { PrismaFindCaregiversRepository } from './modules/findCaregivers/findCaregivers.repository';
+import { BookingReminderService, startBookingReminderInterval } from './modules/findCaregivers/bookingReminder.service';
 import { MedicationSafetyService } from './modules/medicationSafety/medicationSafety.service';
 import { FamilyService } from './modules/family/family.service';
 import { prisma } from './prisma/client';
@@ -64,6 +66,7 @@ const aiOrchestratorClient = new HttpAiOrchestratorClient();
 const communicationRepository = new PrismaCommunicationRepository(prisma);
 // Shared by the REST routes and the Socket.IO gateway (call signalling, live messages).
 const wearablesRepository = new PrismaWearablesRepository(prisma);
+const findCaregiversRepository = new PrismaFindCaregiversRepository(prisma);
 const communicationService = buildCommunicationService({
   communicationRepository,
   usersRepository,
@@ -101,6 +104,7 @@ const app = createApp({
   wearablesRepository,
   wearableDemoMode: env.wearableDemoMode,
   careProvidersRepository: new PrismaCareProvidersRepository(prisma),
+  findCaregiversRepository,
   communicationRepository,
   communicationService,
   iceConfig: env.iceConfig,
@@ -155,6 +159,8 @@ const doseReminder = new DoseReminderService(
   env.MISSED_DOSE_GRACE_MINUTES,
 );
 const doseReminderTimer = startDoseReminderInterval(doseReminder, env.DOSE_REMINDER_INTERVAL_SECONDS);
+// Find Caregivers: "your care visit starts in 30 minutes" (elder, booker and professional).
+const bookingReminderTimer = startBookingReminderInterval(new BookingReminderService(findCaregiversRepository, jobNotifications), env.DOSE_REMINDER_INTERVAL_SECONDS);
 const medicationReviewTimer = startMedicationReviewInterval(medicationSafety, env.MEDICATION_REVIEW_INTERVAL_HOURS);
 
 function shutdown(signal: string) {
@@ -162,6 +168,7 @@ function shutdown(signal: string) {
   clearInterval(reminderSweepTimer);
   clearInterval(medicationReviewTimer);
   clearInterval(doseReminderTimer);
+  clearInterval(bookingReminderTimer);
   void io.close();
   server.close(() => {
     void prisma.$disconnect().finally(() => process.exit(0));
