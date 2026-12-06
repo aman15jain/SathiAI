@@ -69,6 +69,18 @@ class CommunicationRepository {
     return (res.data!['iceServers'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
   }
+
+  /// ICE servers plus whether the server asks for relay-only calls (WEBRTC_FORCE_RELAY, a
+  /// testing switch that proves the TURN server works even on one network).
+  Future<({List<Map<String, dynamic>> servers, bool relayOnly})> iceConfig() async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/communication/ice-servers',
+    );
+    return (
+      servers: (res.data!['iceServers'] as List<dynamic>).cast<Map<String, dynamic>>(),
+      relayOnly: res.data!['iceTransportPolicy'] == 'relay',
+    );
+  }
 }
 
 final communicationRepositoryProvider = Provider<CommunicationRepository>(
