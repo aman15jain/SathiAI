@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <!-- Emergency SOS: location is captured once, at the moment SOS is triggered — see
          docs/architecture.md. There is no background/continuous location access. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>

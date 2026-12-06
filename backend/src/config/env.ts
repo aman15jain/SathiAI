@@ -41,6 +41,12 @@ const schema = z.object({
   // in production (below) so demo data can never reach real health records.
   WEARABLE_DEMO_MODE: z.enum(['true', 'false']).default('false'),
 
+  // --- Push notifications (FCM) ---
+  // Firebase service-account JSON (raw or base64). Empty disables push: in-app notifications still work.
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().default(''),
+  // How often due doses are checked to push a "time for your medicine" reminder to the elder.
+  DOSE_REMINDER_INTERVAL_SECONDS: z.coerce.number().int().min(15).default(60),
+
   // --- Family calls (Phase 16) ---
   // WebRTC ICE servers handed to the app. Empty works on one machine / one Wi-Fi network; calls
   // across different networks need STUN and usually a TURN relay (e.g. self-hosted coturn).

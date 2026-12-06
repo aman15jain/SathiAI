@@ -1,16 +1,26 @@
 import { AppError } from '../../common/errors/AppError';
+import { pushToUser } from '../push/pushDispatcher';
 import type { CreateNotificationInput, NotificationRecord, NotificationsRepository } from './notifications.types';
 
 /**
- * In-app notifications only. There is no push/SMS provider wired up — that would need a
- * real FCM/APNs/Twilio account, which this project doesn't have. This is the genuine,
- * working default (poll GET /api/notifications), not a placeholder for one.
+ * Stores the in-app notification (the source of truth, polled via GET /api/notifications) and
+ * then sends a best-effort FCM push to the recipient's phones (see modules/push).
  */
 export class NotificationsService {
   constructor(private readonly repo: NotificationsRepository) {}
 
-  notify(input: CreateNotificationInput): Promise<NotificationRecord> {
-    return this.repo.create(input);
+  async notify(input: CreateNotificationInput): Promise<NotificationRecord> {
+    const record = await this.repo.create(input);
+    const data: Record<string, string> = { type: input.type, notificationId: record.id };
+    for (const [k, v] of Object.entries(input.data ?? {})) if (v != null) data[k] = String(v);
+    // Fire and forget: pushToUser never throws and must not delay the API response.
+    void pushToUser(input.recipientId, {
+      title: input.title,
+      body: input.body,
+      data,
+      urgent: input.type === 'EMERGENCY_SOS' || input.type === 'MISSED_DOSE',
+    });
+    return record;
   }
 
   list(userId: string, unreadOnly: boolean): Promise<NotificationRecord[]> {

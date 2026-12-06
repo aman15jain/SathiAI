@@ -12,6 +12,10 @@ import { PrismaFamilyRepository } from './modules/family/family.repository';
 import { PrismaGamesRepository } from './modules/games/games.repository';
 import { PrismaMedicinesRepository } from './modules/medicines/medicines.repository';
 import { PrismaNotificationsRepository } from './modules/notifications/notifications.repository';
+import { FcmPushSender } from './modules/push/fcmPushSender';
+import { PrismaDeviceTokenRepository } from './modules/push/deviceTokens.repository';
+import { configurePush } from './modules/push/pushDispatcher';
+import { DoseReminderService, startDoseReminderInterval } from './modules/reminders/doseReminder.service';
 import { NotificationsService } from './modules/notifications/notifications.service';
 import { DoseGenerationService } from './modules/reminders/doseGeneration.service';
 import { MissedDoseService } from './modules/reminders/missedDose.service';
@@ -38,6 +42,17 @@ const jwtConfig: JwtConfig = {
   refreshTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
 };
 
+const deviceTokenRepository = new PrismaDeviceTokenRepository(prisma);
+if (env.FIREBASE_SERVICE_ACCOUNT_JSON.trim()) {
+  try {
+    configurePush(new FcmPushSender(env.FIREBASE_SERVICE_ACCOUNT_JSON), deviceTokenRepository);
+    logger.info('FCM push notifications enabled');
+  } catch (err) {
+    logger.error({ err }, 'FIREBASE_SERVICE_ACCOUNT_JSON is invalid: push notifications disabled');
+  }
+} else {
+  logger.warn('FIREBASE_SERVICE_ACCOUNT_JSON not set: push notifications disabled (in-app notifications still work)');
+}
 const familyRepository = new PrismaFamilyRepository(prisma);
 const doseRepository = new PrismaDoseRepository(prisma);
 const notificationsRepository = new PrismaNotificationsRepository(prisma);
@@ -54,6 +69,7 @@ const clinicalReference = ClinicalReference.fromFile(env.CLINICAL_REFERENCE_PATH
 logger.info({ verifiedIngredients: clinicalReference.verifiedIngredientCount, interactionData: clinicalReference.hasAnyInteractionData() }, 'clinical reference loaded');
 
 const app = createApp({
+  deviceTokenRepository,
   pingDatabase: () => prisma.$queryRaw`SELECT 1`,
   ai: new HttpAiClient(),
   authRepository: new PrismaAuthRepository(prisma),
@@ -120,12 +136,19 @@ const missedDose = new MissedDoseService(
   medicationSafety,
 );
 const reminderSweepTimer = startReminderSweepInterval(doseGeneration, missedDose, env.REMINDER_SWEEP_INTERVAL_MINUTES);
+const doseReminder = new DoseReminderService(
+  doseRepository,
+  async (medicineId) => (await prisma.medicine.findUnique({ where: { id: medicineId }, select: { name: true } }))?.name ?? null,
+  env.MISSED_DOSE_GRACE_MINUTES,
+);
+const doseReminderTimer = startDoseReminderInterval(doseReminder, env.DOSE_REMINDER_INTERVAL_SECONDS);
 const medicationReviewTimer = startMedicationReviewInterval(medicationSafety, env.MEDICATION_REVIEW_INTERVAL_HOURS);
 
 function shutdown(signal: string) {
   logger.info({ signal }, 'shutting down');
   clearInterval(reminderSweepTimer);
   clearInterval(medicationReviewTimer);
+  clearInterval(doseReminderTimer);
   void io.close();
   server.close(() => {
     void prisma.$disconnect().finally(() => process.exit(0));

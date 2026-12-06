@@ -36,6 +36,8 @@ import { MedicinesService } from '../modules/medicines/medicines.service';
 import type { MedicinesRepository } from '../modules/medicines/medicines.types';
 import { NotificationsController } from '../modules/notifications/notifications.controller';
 import { notificationsRoutes } from '../modules/notifications/notifications.routes';
+import { deviceTokenRoutes } from '../modules/push/deviceTokens.routes';
+import type { DeviceTokenRepository } from '../modules/push/push.types';
 import { NotificationsService } from '../modules/notifications/notifications.service';
 import type { NotificationsRepository } from '../modules/notifications/notifications.types';
 import { RemindersController } from '../modules/reminders/reminders.controller';
@@ -122,6 +124,8 @@ export interface AppDeps extends HealthDeps {
   /** Built by server.ts so the Socket.IO gateway shares it; built here when absent (REST-only tests). */
   communicationService?: CommunicationService;
   iceConfig?: IceConfig;
+  /** FCM device tokens. Optional so REST-only tests need not provide it. */
+  deviceTokenRepository?: DeviceTokenRepository;
 }
 
 const NO_ICE: IceConfig = { stunUrls: '', turnUrls: '', turnUsername: '', turnCredential: '', turnSecret: '' };
@@ -236,6 +240,7 @@ export function buildRoutes(deps: AppDeps): Router {
   );
   router.use('/api/doses', remindersRoutes(new RemindersController(remindersService, familyService), deps.jwt.accessSecret));
   router.use('/api/adherence', adherenceRoutes(new AdherenceController(adherenceService, familyService), deps.jwt.accessSecret));
+  if (deps.deviceTokenRepository) router.use('/api/notifications/devices', deviceTokenRoutes(deps.deviceTokenRepository, deps.jwt.accessSecret));
   router.use('/api/notifications', notificationsRoutes(new NotificationsController(notificationsService), deps.jwt.accessSecret));
   router.use('/api/games', gamesRoutes(new GamesController(gamesService, familyService), deps.jwt.accessSecret));
   router.use('/api/activity', activityRoutes(new ActivityController(activityService, familyService), deps.jwt.accessSecret));

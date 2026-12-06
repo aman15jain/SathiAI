@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/router/app_router.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../notifications/data/push_service.dart';
 import '../application/call_controller.dart';
 import '../application/communication_providers.dart';
 import '../data/realtime_service.dart';
@@ -33,6 +36,9 @@ class _CommunicationBootstrapState
     final rt = ref.read(realtimeServiceProvider);
     if (auth is AuthAuthenticated) {
       rt.connect();
+      // Best effort and idempotent: init() only runs once; register() re-sends the token each login.
+      final push = ref.read(pushServiceProvider);
+      unawaited(push.init().then((_) => push.register()));
     } else if (auth is AuthUnauthenticated) {
       final call = ref.read(callControllerProvider);
       if (call.inCall) ref.read(callControllerProvider.notifier).hangUp();

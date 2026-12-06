@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/token_storage.dart';
+import '../../notifications/data/push_service.dart';
 import '../data/auth_repository.dart';
 import '../domain/app_user.dart';
 
@@ -67,6 +68,8 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> logout() async {
     try {
+      // Needs the session, so it runs first; never blocks sign-out if it fails.
+      await ref.read(pushServiceProvider).unregister().timeout(const Duration(seconds: 4), onTimeout: () {});
       await _repo.logout();
     } finally {
       // Always end up signed out locally, even if clearing secure storage throws.

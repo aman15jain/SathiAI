@@ -1,6 +1,7 @@
 import { AppError } from '../../common/errors/AppError';
 import { logger } from '../../config/logger';
 import type { FamilyLinkWithNames, FamilyRepository } from '../family/family.types';
+import { pushToUser } from '../push/pushDispatcher';
 import type { NotificationsService } from '../notifications/notifications.service';
 import {
   callView,
@@ -168,6 +169,13 @@ export class CommunicationService {
     const call = await this.deps.repo.createCall({ callerId, calleeId, media });
     const callerName = await this.nameOf(calleeId, callerId);
     this.events.emitToUser(calleeId, 'call:incoming', { call: callView(call), caller: { userId: callerId, name: callerName } });
+    // The socket only reaches an open app; a push rings the phone when the app is backgrounded or closed.
+    void pushToUser(calleeId, {
+      title: media === 'VIDEO' ? 'Incoming video call' : 'Incoming call',
+      body: `${callerName} is calling you`,
+      data: { type: 'INCOMING_CALL', callId: call.id, callerId, media },
+      urgent: true,
+    });
     this.ringTimers.set(
       call.id,
       this.timers.setTimeout(() => void this.ringTimeout(call.id), this.ringTimeoutMs),

@@ -81,6 +81,10 @@ enum NotificationType {
   MEDICATION_SAFETY
   /// Phase 16: an in-app family call that nobody answered.
   MISSED_CALL
+  /// A dose is due now (elder). Push only, no row is stored for it.
+  DOSE_DUE
+  /// An incoming family call (push only, no row is stored for it).
+  INCOMING_CALL
 }
 
 /// Phase 13 (medication safety). What a deterministic safety rule found — never an LLM
@@ -251,6 +255,7 @@ model User {
   medicineSchedules MedicineSchedule[]
   medicineDoses     MedicineDose[]
   notifications     Notification[]
+  deviceTokens      DeviceToken[]
   gameSessions      GameSession[]
   activityEvents    ActivityEvent[]
 
@@ -598,6 +603,21 @@ model Notification {
 
   @@index([recipientId, createdAt])
   @@map("notifications")
+}
+
+/// An FCM registration token for one installed copy of the app. A user can have several
+/// (several phones); a token belongs to exactly one user at a time (re-registering moves it).
+model DeviceToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("device_tokens")
 }
 
 /// The fixed catalog of built-in games. Seeded once by migration with stable ids — not
