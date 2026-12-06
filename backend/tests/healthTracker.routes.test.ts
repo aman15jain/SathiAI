@@ -205,7 +205,7 @@ describe('health tracker: devices', () => {
     const { app, wearables } = buildTestApp({ wearableDemoMode: true });
     const { elderId, et } = await setup(app);
     await deviceRow(wearables, elderId, 'HEART_RATE', 150, 'bpm', minutesAgo(1), 'REAL');
-    await deviceRow(wearables, elderId, 'HEART_RATE', 71, 'bpm', minutesAgo(2), 'DEMO');
+    await deviceRow(wearables, elderId, 'HEART_RATE', 71, 'bpm', new Date(), 'DEMO');
     await add(app, et, { kind: 'BLOOD_GLUCOSE', value: 101 });
 
     const overview = (await request(app).get('/api/health-tracker/overview').set(auth(et))).body;
@@ -213,6 +213,7 @@ describe('health tracker: devices', () => {
     expect(overview.vitals.heartRate).toMatchObject({ value: 71, source: 'DEMO' });
     expect(overview.vitals.bloodGlucose).toMatchObject({ value: 101, source: 'MANUAL' });
     expect(overview.smartwatch.heartRate).toMatchObject({ value: 71, source: 'DEMO' });
-    expect(overview.wearable.connected).toBe(false);
+    // The demo watch connects and loads its data by itself.
+    expect(overview.wearable.connected).toBe(true);
   });
 });

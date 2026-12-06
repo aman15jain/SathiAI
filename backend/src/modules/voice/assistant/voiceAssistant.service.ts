@@ -6,10 +6,12 @@ import { logger } from '../../../config/logger';
 import type { ActivityService } from '../../activity/activity.service';
 import { classifyDoseTiming } from '../../adherence/doseWindow';
 import type { AdherenceService } from '../../adherence/adherence.service';
-import type { AiOrchestratorClient } from '../../ai/ai.types';
+import type { AiAnswer, AiOrchestratorClient } from '../../ai/ai.types';
 import type { CommunicationService } from '../../communication/communication.service';
 import type { ContactView } from '../../communication/communication.types';
 import type { EmergencyContactRecord, EmergencyRepository } from '../../emergency/emergency.types';
+import type { FindCaregiversService } from '../../findCaregivers/findCaregivers.service';
+import type { HealthTrackerService } from '../../healthTracker/healthTracker.service';
 import type { FamilyService } from '../../family/family.service';
 import type { FamilyLinkWithNames } from '../../family/family.types';
 import type { GamesRepository } from '../../games/games.types';
@@ -21,7 +23,7 @@ import type { UsersService } from '../../users/users.service';
 import { healthVoiceAnswer } from '../../wearables/healthVoice';
 import type { WearablesService } from '../../wearables/wearables.service';
 import type { VoiceIntentType, VoiceRepository } from '../voice.types';
-import { clock, doseStatusWord, gameName, phrasesFor, screenLabel, type DoseLine, type ElderLine, type Phrases } from './assistantPhrases';
+import { clock, dayAndClock, doseStatusWord, gameName, phrasesFor, screenLabel, type DoseLine, type ElderLine, type Phrases } from './assistantPhrases';
 import {
   classifyConfirmation,
   cleanTarget,
@@ -34,9 +36,10 @@ import {
   type DayRef,
   type SpeechStyle,
   type Utterance,
+  type VitalKind,
   type WearableMetric,
 } from './commandRouter';
-import { ConversationStore, type ConversationState, type PendingAction, type SlotOption, type SlotRequest } from './conversationStore';
+import { MAX_CHAT_TURNS, ConversationStore, type ConversationState, type PendingAction, type SlotOption, type SlotRequest } from './conversationStore';
 
 /** The only actions the app will execute from a voice reply (it ignores anything else). */
 export interface AssistantAction {
@@ -67,6 +70,8 @@ export interface AssistantResult {
   category: CommandCategory;
   type: 'information' | 'action' | 'confirmation' | 'question';
   response: string;
+  /** What to read aloud when it differs from the text (a cited answer without its source line). */
+  speech: string | null;
   /** Speech language for TTS: Hindi replies use hi-IN, English and Hinglish use en-IN. */
   language: 'en' | 'hi';
   style: SpeechStyle;
@@ -96,7 +101,9 @@ export interface VoiceAssistantDeps {
   missedAfterMinutes: number;
   safety?: Pick<MedicationSafetyService, 'reportSideEffect' | 'listConcerns'>;
   health?: Pick<WearablesService, 'summary'>;
-  ai?: Pick<AiOrchestratorClient, 'askGeneralQuestion'>;
+  tracker?: Pick<HealthTrackerService, 'viewer' | 'overview'>;
+  bookings?: Pick<FindCaregiversService, 'listBookings'>;
+  ai?: Pick<AiOrchestratorClient, 'askGeneralQuestion' | 'askMedicineQuestion'>;
   now?: () => Date;
 }
 
@@ -109,14 +116,15 @@ interface Ctx {
   P: Phrases;
   state: ConversationState;
 }
-type Reply = Omit<AssistantResult, 'sessionId' | 'language' | 'style'>;
+type Reply = Omit<AssistantResult, 'sessionId' | 'language' | 'style' | 'speech'> & { speech?: string | null };
 
 const ELDER_SCREENS = new Set([
   'home', 'medicines', 'today_schedule', 'medicine_history', 'medicine_safety', 'side_effect_report', 'health_profile', 'add_medicine',
   'wearables', 'activity', 'games', 'emergency_contacts', 'care_team', 'family', 'communication', 'profile', 'edit_profile', 'settings', 'voice',
+  'health_tracker', 'find_caregivers',
 ]);
-const CAREGIVER_SCREENS = new Set(['home', 'family', 'alerts', 'notifications', 'profile', 'edit_profile', 'settings', 'communication', 'voice']);
-const CAREGIVER_ELDER_SCREENS: Record<string, string> = { wearables: 'elder_health', medicine_safety: 'elder_safety', care_team: 'elder_care_team', medicines: 'elder_safety' };
+const CAREGIVER_SCREENS = new Set(['home', 'family', 'alerts', 'notifications', 'profile', 'edit_profile', 'settings', 'communication', 'voice', 'find_caregivers']);
+const CAREGIVER_ELDER_SCREENS: Record<string, string> = { wearables: 'elder_health', health_tracker: 'elder_health_tracker', medicine_safety: 'elder_safety', care_team: 'elder_care_team', medicines: 'elder_safety' };
 const METRIC_ROUTE: Record<WearableMetric, string> = { STEPS: 'STEPS', SLEEP: 'SLEEP_SESSION', HEART_RATE: 'HEART_RATE' };
 
 const RELATION_GROUPS: string[][] = [
@@ -201,7 +209,7 @@ export class VoiceAssistantService {
         logger.error({ err }, 'logging a voice interaction failed');
       }
     }
-    return { ...reply, sessionId: state.sessionId, language: style === 'hi' ? 'hi' : 'en', style };
+    return { ...reply, speech: reply.speech ?? null, sessionId: state.sessionId, language: style === 'hi' ? 'hi' : 'en', style };
   }
 
   // ---------------------------------------------------------------- dispatch
@@ -349,6 +357,8 @@ export class VoiceAssistantService {
         return this.medicineStatus(ctx, cmd.name === 'MISSED');
       case 'MEDICINE_QUERY':
         if (cmd.name === 'REFUSE_CHANGE') return info('MEDICINE_QUERY', P.refuseMedicineChange());
+        // A caregiver may ask what a medicine is for (reference text only), never for an elder's list.
+        if (role !== 'ELDER' && cmd.name === 'INFO') return this.askAi(ctx, 'MEDICINE_QUERY', ctx.u.raw);
         if (role !== 'ELDER') return info('MEDICINE_QUERY', P.notForYourAccount());
         return this.medicineQuery(ctx, cmd);
       case 'REMINDER_MANAGEMENT':
@@ -357,7 +367,13 @@ export class VoiceAssistantService {
       case 'WEARABLE_QUERY':
         if (role === 'CAREGIVER') return this.caregiverQuery(ctx, { category: 'CAREGIVER_QUERY', name: 'OPEN_ELDER', screen: 'elder_health' });
         return this.wearable(ctx, cmd.metric ?? 'STEPS', cmd.day ?? 'TODAY', cmd.show ?? false);
+      case 'BOOKING_QUERY':
+        return this.bookings(ctx, cmd.name ?? 'LIST');
       case 'HEALTH_QUERY':
+        if (cmd.name === 'VITAL' && cmd.vital) {
+          if (role === 'CAREGIVER') return this.caregiverQuery(ctx, { category: 'CAREGIVER_QUERY', name: 'OPEN_ELDER', screen: 'elder_health_tracker' });
+          return this.vital(ctx, cmd.vital);
+        }
         if (role === 'CAREGIVER') return this.caregiverQuery(ctx, { category: 'CAREGIVER_QUERY', name: 'SUMMARY' });
         return this.healthSummary(ctx);
       case 'ACTIVITY_QUERY':
@@ -379,11 +395,13 @@ export class VoiceAssistantService {
         return this.askConfirm(ctx, 'PROFILE_SETTINGS', { kind: 'SET_LANGUAGE', language }, P.languageConfirm(language));
       }
       case 'GENERAL_QUESTION':
-        if (role !== 'ELDER') return info('GENERAL_QUESTION', P.unknown());
         return this.askAi(ctx, 'GENERAL_QUESTION', ctx.u.raw);
       case 'UNKNOWN':
       default:
-        return info('UNKNOWN', P.unknown());
+        // Nothing to confirm, so a bare yes/no is not conversation. Everything else is: it gets a
+        // natural spoken answer, which can never carry an action.
+        if (classifyConfirmation(ctx.u.text) !== 'UNCLEAR') return info('UNKNOWN', P.unknown());
+        return this.askAi(ctx, 'UNKNOWN', ctx.u.raw, P.unknown());
     }
   }
 
@@ -479,7 +497,19 @@ export class VoiceAssistantService {
     }
 
     // INFO
+    // "What about its side effects?" after talking about one medicine.
+    const last = ctx.state.lastMedicine;
     const wantsSideEffects = /side effects?|dushprabhav|साइड इफेक्ट|दुष्प्रभाव/.test(text);
+    const refersBack =
+      /\b(it|its|this|iske|iska|iski|isse|uske|uska|yeh|ye)\b|इसके|इसका|इसकी|यह|ये|उसके/.test(text) && /side effects?|used for|use of|kis kaam|kis ?liye|साइड इफेक्ट|दुष्प्रभाव|किस काम|किसलिए/.test(text);
+    if (last && !named.length && (refersBack || /^(?:and |aur |और |what about |how about )*(?:the |its )?(?:side effects?|साइड इफेक्ट)(?: kya hain| क्या हैं)?$/.test(text))) {
+      return this.askAiAboutMedicine(ctx, last, wantsSideEffects);
+    }
+    if (named.length === 1 && named[0] && /\b(kidney|liver|warnings?|precautions?|interact\w*|together|with|food|alcohol|pregnan\w*|stor(e|age)|dos(e|age)|overdose|allerg\w*)\b|के साथ|सावधानी|खुराक/.test(text)) {
+      // A specific question: sent in the person's own words, so the knowledge base finds that section.
+      ctx.state.lastMedicine = named[0].name;
+      return this.askAi(ctx, 'MEDICINE_QUERY', ctx.u.raw);
+    }
     if (named.length === 1 && named[0]) return this.askAiAboutMedicine(ctx, named[0].name, wantsSideEffects);
     if (named.length > 1) {
       return this.askChoice(ctx, 'MEDICINE_QUERY', { kind: 'WHICH_MEDICINE', purpose: 'INFO', question: wantsSideEffects ? 'SIDE_EFFECTS' : 'USES', options: named.map(medOption) }, P.whichMedicine(named.map((m) => m.name)));
@@ -503,17 +533,32 @@ export class VoiceAssistantService {
 
   private askAiAboutMedicine(ctx: Ctx, name: string, sideEffects: boolean): Promise<Reply> {
     const q = ctx.style === 'hi' ? (sideEffects ? `${name} के साइड इफेक्ट क्या हैं?` : `${name} किस काम आती है?`) : sideEffects ? `What are the side effects of ${name}?` : `What is ${name} used for?`;
-    return this.askAi(ctx, 'MEDICINE_QUERY', q);
+    ctx.state.lastMedicine = name;
+    return this.ai(ctx, 'MEDICINE_QUERY', ctx.P.aiUnavailable(), (ai) => ai.askMedicineQuestion(ctx.userId, q, ctx.style));
+  }
+
+  /** Conversation and open questions. The AI service answers anything about a medicine from the
+   * medicine knowledge base with its safety checks, and only the rest by free conversation. */
+  private async askAi(ctx: Ctx, category: CommandCategory, query: string, unavailable = ctx.P.aiUnavailable()): Promise<Reply> {
+    return this.ai(ctx, category, unavailable, async (ai) => {
+      const history = ctx.state.chat ?? [];
+      const answer = await ai.askGeneralQuestion(ctx.userId, query, ctx.style, { history, usePatientContext: ctx.role === 'ELDER' });
+      // Only model-written conversation is remembered: never medicine answers or the person's data.
+      if (answer.sources.some((s) => s === 'sarvam' || s === 'gemini')) {
+        ctx.state.chat = [...history, { role: 'user' as const, text: query }, { role: 'assistant' as const, text: answer.response.slice(0, 2000) }].slice(-MAX_CHAT_TURNS);
+      }
+      return answer;
+    });
   }
 
   /** Informational only: whatever the AI says is returned as text, never as an action. */
-  private async askAi(ctx: Ctx, category: CommandCategory, query: string): Promise<Reply> {
-    if (!this.deps.ai) return info(category, ctx.P.aiUnavailable());
+  private async ai(ctx: Ctx, category: CommandCategory, unavailable: string, ask: (ai: NonNullable<VoiceAssistantDeps['ai']>) => Promise<AiAnswer>): Promise<Reply> {
+    if (!this.deps.ai) return info(category, unavailable);
     try {
-      const answer = await this.deps.ai.askGeneralQuestion(ctx.userId, query, ctx.style === 'hi' ? 'hi' : 'en');
-      return info(category, answer.response || ctx.P.aiUnavailable());
+      const answer = await ask(this.deps.ai);
+      return { ...info(category, answer.response || unavailable), speech: answer.response ? (answer.spoken ?? null) : null };
     } catch {
-      return info(category, ctx.P.aiUnavailable());
+      return info(category, unavailable);
     }
   }
 
@@ -584,6 +629,50 @@ export class VoiceAssistantService {
       return info('HEALTH_QUERY', (s.demoMode ? P.demoPrefix() : '') + text);
     } catch {
       return info('HEALTH_QUERY', `${P.takenToday(taken, doses.length)} ${P.healthReadFailed()}`);
+    }
+  }
+
+  /** The last value in the Health Tracker, as recorded. Never judged. */
+  private async vital(ctx: Ctx, kind: VitalKind): Promise<Reply> {
+    const { P, style } = ctx;
+    if (!this.deps.tracker) return info('HEALTH_QUERY', P.healthReadFailed());
+    try {
+      const o = await this.deps.tracker.overview(await this.deps.tracker.viewer({ userId: ctx.userId, role: 'ELDER' }, undefined), 30);
+      const v = o.vitals;
+      let value: string | null = null;
+      let at: string | undefined;
+      if (kind === 'BLOOD_PRESSURE' && v?.bloodPressure) {
+        value = `${Math.round(v.bloodPressure.systolic)}/${Math.round(v.bloodPressure.diastolic)} mmHg`;
+        at = v.bloodPressure.measuredAt;
+      } else {
+        const r = kind === 'BLOOD_GLUCOSE' ? v?.bloodGlucose : kind === 'BLOOD_OXYGEN' ? v?.bloodOxygen : kind === 'BODY_TEMPERATURE' ? v?.bodyTemperature : null;
+        if (r) {
+          // Shown in °F everywhere else in the app.
+          value = kind === 'BODY_TEMPERATURE' ? `${((r.value * 9) / 5 + 32).toFixed(1)} °F` : kind === 'BLOOD_OXYGEN' ? `${Math.round(r.value)}%` : `${Math.round(r.value)} ${r.unit}`;
+          at = r.measuredAt;
+        }
+      }
+      return info('HEALTH_QUERY', (value && o.demoMode ? P.demoPrefix() : '') + P.vital(kind, value, at ? dayAndClock(new Date(at), style) : ''));
+    } catch {
+      return info('HEALTH_QUERY', P.healthReadFailed());
+    }
+  }
+
+  private async bookings(ctx: Ctx, name: string): Promise<Reply> {
+    const { P, style, role } = ctx;
+    if (name === 'FIND') return act('BOOKING_QUERY', P.opening(screenLabel('find_caregivers', style)), { type: 'NAVIGATE', screen: 'find_caregivers' });
+    if (!this.deps.bookings) return info('BOOKING_QUERY', P.bookingsFailed());
+    try {
+      // Scoped by the bookings service: an elder's own, or a caregiver's ACCEPTED linked elders.
+      const upcoming = await this.deps.bookings.listBookings({ userId: ctx.userId, role }, { scope: 'upcoming' });
+      const next = [...upcoming].sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0];
+      if (next && name === 'CHANGE') return act('BOOKING_QUERY', P.bookingChange(), { type: 'NAVIGATE', screen: 'booking', params: { bookingId: next.id } });
+      return info(
+        'BOOKING_QUERY',
+        P.bookings(upcoming.length, next ? { service: next.serviceTitle, name: next.professionalName, when: dayAndClock(next.startAt, style), elder: role === 'CAREGIVER' ? next.elderName : null } : null),
+      );
+    } catch {
+      return info('BOOKING_QUERY', P.bookingsFailed());
     }
   }
 

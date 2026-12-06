@@ -23,6 +23,7 @@ import { PrismaDoseRepository } from './modules/reminders/reminders.repository';
 import { PrismaUsersRepository } from './modules/users/users.repository';
 import { PrismaVoiceRepository } from './modules/voice/voice.repository';
 import { HttpAiOrchestratorClient, sideEffectKnowledgeFrom } from './modules/ai/ai.orchestratorClient';
+import { HttpSpeechClient } from './modules/voice/speech.client';
 import { ClinicalReference } from './modules/medicationSafety/clinicalReference';
 import { PrismaMedicationSafetyRepository } from './modules/medicationSafety/medicationSafety.repository';
 import { PrismaWearablesRepository } from './modules/wearables/wearables.repository';
@@ -63,6 +64,7 @@ const auditLogger = new PrismaAuditLogger(prisma);
 const medicinesRepository = new PrismaMedicinesRepository(prisma);
 const medicationSafetyRepository = new PrismaMedicationSafetyRepository(prisma);
 const aiOrchestratorClient = new HttpAiOrchestratorClient();
+const speechClient = new HttpSpeechClient();
 const communicationRepository = new PrismaCommunicationRepository(prisma);
 // Shared by the REST routes and the Socket.IO gateway (call signalling, live messages).
 const wearablesRepository = new PrismaWearablesRepository(prisma);
@@ -99,6 +101,7 @@ const app = createApp({
   emergencyRepository: new PrismaEmergencyRepository(prisma),
   voiceRepository: new PrismaVoiceRepository(prisma),
   aiOrchestratorClient,
+  speechClient,
   medicationSafetyRepository,
   clinicalReference,
   wearablesRepository,

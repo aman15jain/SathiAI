@@ -126,6 +126,8 @@ export interface HealthTrackerDeps {
   /** Date of birth from the medication-safety health profile, for the age shown on the card. */
   birthDates: { dateOfBirth(elderId: string): Promise<Date | null> };
   demoMode: boolean;
+  /** Demo mode: makes sure the synthetic watch data is stored before it is read. */
+  ensureDemoData?: (elderId: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -182,6 +184,7 @@ export class HealthTrackerService {
   }
 
   async overview(v: Viewer, days: 7 | 30) {
+    if (v.canView) await this.deps.ensureDemoData?.(v.elderId);
     const now = this.now();
     const [person, dob, connections] = await Promise.all([
       this.deps.people.profile(v.elderId),

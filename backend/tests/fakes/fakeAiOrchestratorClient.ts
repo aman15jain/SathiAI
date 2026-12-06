@@ -1,5 +1,5 @@
 import { AppError } from '../../src/common/errors/AppError';
-import type { AiAnswer, AiOrchestratorClient, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
+import type { AiAnswer, AiOrchestratorClient, AskOptions, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
 import type { KnowledgeInteractionMention, KnowledgeSideEffectMatch } from '../../src/modules/medicationSafety/medicationSafety.types';
 
 /** Records what Node sent it and returns a settable canned answer — Python is never called in tests. */
@@ -16,6 +16,7 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
   };
 
   async askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
+    if (this.failGeneralQuestion) throw AppError.serviceUnavailable('AI service unavailable');
     this.lastElderId = elderId;
     this.lastQuery = query;
     this.lastLanguage = language;
@@ -23,13 +24,15 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
   }
 
   lastGeneralQuery: string | null = null;
+  lastGeneralOptions: AskOptions | undefined;
   /** Phase 16: simulate the AI service being down. */
   failGeneralQuestion = false;
 
-  async askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
+  async askGeneralQuestion(elderId: string, query: string, language: string, options?: AskOptions): Promise<AiAnswer> {
     if (this.failGeneralQuestion) throw AppError.serviceUnavailable('AI service unavailable');
     this.lastElderId = elderId;
     this.lastGeneralQuery = query;
+    this.lastGeneralOptions = options;
     this.lastLanguage = language;
     return this.answerToReturn;
   }

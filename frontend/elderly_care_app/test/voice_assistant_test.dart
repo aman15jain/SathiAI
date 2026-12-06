@@ -83,16 +83,16 @@ void main() {
       expect(find.textContaining('allow microphone access'), findsOneWidget);
       expect(h.voice.lastTranscript, isNull);
 
-      await tester.tap(find.text('Type instead'));
-      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'open games');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
       expect(h.voice.lastTranscript, 'open games');
     });
 
-    testWidgets('a suggestion chip sends that command', (tester) async {
+    testWidgets('More services offers commands to tap', (tester) async {
       final h = await _openAssistant(tester);
+      await tester.tap(find.text('More services'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('How many steps did I walk today?'));
       await tester.pumpAndSettle();
       expect(h.voice.lastTranscript, 'How many steps did I walk today?');
@@ -120,7 +120,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.mic));
       await tester.pumpAndSettle();
       expect(find.text('Memory Match'), findsWidgets);
-      expect(find.text('Voice Assistant'), findsNothing);
+      expect(find.text('Tap the microphone and speak'), findsNothing);
     });
 
     testWidgets('a START_CALL action rings the family member over the live connection', (tester) async {
@@ -157,7 +157,65 @@ void main() {
     });
   });
 
+  group('SathiAI screen', () {
+    testWidgets('quick actions ask about medicines, health and bookings', (tester) async {
+      final h = await _openAssistant(tester);
+      expect(find.text('How can I help you today?'), findsOneWidget);
+      expect(find.text('Tap the wave to speak'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('My bookings'));
+      await tester.pumpAndSettle();
+      expect(h.voice.transcripts, ['My bookings']);
+      expect(find.byKey(const Key('assistant-chat')), findsOneWidget);
+    });
+
+    testWidgets('speaks the short version of a cited answer and shows the full one', (tester) async {
+      final h = await _openAssistant(tester);
+      h.voice.replies.add(const AssistantReply(sessionId: 's', response: 'It helps control sugar. Source for Metformin: NFI.', speech: 'It helps control sugar.'));
+      await tester.enterText(find.byType(TextField), 'What is metformin?');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(h.voiceOutput.lastSpoken, 'It helps control sugar.');
+      expect(find.textContaining('Source for Metformin'), findsOneWidget);
+    });
+
+    testWidgets('the conversation is still there after leaving the screen, until Start over', (tester) async {
+      final h = await _openAssistant(tester);
+      h.voice.replies.add(const AssistantReply(sessionId: 's-9', response: 'Hello Rose'));
+      await tester.enterText(find.byType(TextField), 'hello');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Talk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hello Rose'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Start over'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hello Rose'), findsNothing);
+      expect(find.text('Tap the wave to speak'), findsOneWidget);
+    });
+
+    testWidgets('fits a small phone with large text', (tester) async {
+      await _openAssistant(tester);
+      tester.view.physicalSize = const Size(340, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('voiceRouteFor', () {
+    test('opens the health tracker, the caregiver finder and a booking', () {
+      expect(voiceRouteFor('health_tracker', const {}, AppRole.elder)?.location, '/health');
+      expect(voiceRouteFor('find_caregivers', const {}, AppRole.caregiver)?.location, '/find-caregivers');
+      expect(voiceRouteFor('booking', const {'bookingId': _elderId}, AppRole.elder)?.location, '/care-bookings/$_elderId');
+      expect(voiceRouteFor('booking', const {'bookingId': '../x'}, AppRole.elder), isNull);
+      expect(voiceRouteFor('elder_health_tracker', const {'elderId': _elderId}, AppRole.caregiver)?.location, '/health/elder/$_elderId');
+    });
+
     test('maps elder screens and rejects unknown or malformed ones', () {
       expect(voiceRouteFor('medicine_safety', const {}, AppRole.elder)?.location, '/medicines/safety');
       expect(voiceRouteFor('wearable_metric', const {'metric': 'SLEEP_SESSION'}, AppRole.elder)?.location, '/wearables/metric/SLEEP_SESSION');

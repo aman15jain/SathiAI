@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { WearablesService } from '../src/modules/wearables/wearables.service';
 import { buildTestApp } from './helpers/buildTestApp';
 
 type App = import('express').Express;
@@ -160,6 +161,43 @@ describe('wearables: demo mode is separate from real data', () => {
     const cg = await request(app).get(`/api/wearables/summary?elderId=${elderId}`).set(auth(ct));
     expect(cg.body.demoMode).toBe(true);
     expect(cg.body.latest.HEART_RATE.value).toBe(summary.body.latest.HEART_RATE.value);
+  });
+});
+
+describe('wearables: demo data loads by itself', () => {
+  it('is stored once on first read, tops up, and respects a disconnect', async () => {
+    const { wearables } = buildTestApp({ wearableDemoMode: true });
+    let now = new Date('2026-12-01T06:30:00Z');
+    const service = new WearablesService({ repo: wearables, family: {} as never, audit: { log: async () => undefined } as never, demoMode: true, now: () => now });
+
+    // The app asks for status and summary together: one load.
+    const [status, summary] = await Promise.all([service.status('e1'), service.summary('e1', 7)]);
+    expect(status.connections).toMatchObject([{ platform: 'DEMO', status: 'CONNECTED' }]);
+    expect(summary.latest.HEART_RATE?.source).toBe('SathiAI Demo Watch (synthetic)');
+    const stored = wearables.records.size;
+    expect(stored).toBeGreaterThan(1000);
+    expect([...wearables.records.values()].every((r) => r.origin === 'DEMO')).toBe(true);
+    const steps = (s: typeof summary) => s.daily.find((d) => d.date === '2026-12-01')?.steps ?? 0;
+
+    // Three days later the partial day is completed and the new days are added.
+    now = new Date('2026-12-04T06:30:00Z');
+    const later = await service.summary('e1', 7);
+    expect(wearables.records.size).toBeGreaterThan(stored);
+    expect(steps(later)).toBeGreaterThan(steps(summary));
+    expect(later.daily.at(-1)?.steps).toBeGreaterThan(0);
+
+    await service.disconnect('e1', 'DEMO');
+    now = new Date('2026-12-06T06:30:00Z');
+    const size = wearables.records.size;
+    expect((await service.status('e1')).connections[0]?.status).not.toBe('CONNECTED');
+    expect(wearables.records.size).toBe(size);
+  });
+
+  it('never happens outside demo mode', async () => {
+    const { app, wearables } = buildTestApp();
+    const { et } = await setup(app);
+    await request(app).get('/api/wearables/summary').set(auth(et));
+    expect(wearables.records.size).toBe(0);
   });
 });
 

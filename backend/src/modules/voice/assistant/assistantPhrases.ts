@@ -1,5 +1,5 @@
 import { appTimeZone } from '../../../common/utils/dateRange';
-import type { GameKey, SpeechStyle } from './commandRouter';
+import type { GameKey, SpeechStyle, VitalKind } from './commandRouter';
 
 /** Spoken replies in English, Hindi (Devanagari) and Hinglish (romanised Hindi, spoken with an
  * Indian-English voice). Every reply states facts or asks a question; none gives medical advice. */
@@ -65,6 +65,11 @@ export interface Phrases {
   heartRate(bpm: number | null, at: string | null, range: { min: number; max: number } | null): string;
   healthSummary(steps: number | null, sleepMinutes: number | null, bpm: number | null, taken: number, total: number): string;
   healthReadFailed(): string;
+  vital(kind: VitalKind, value: string | null, when: string): string;
+
+  bookings(count: number, next: { service: string; name: string; when: string; elder: string | null } | null): string;
+  bookingChange(): string;
+  bookingsFailed(): string;
 
   activity(activeDays: number, totalDays: number): string;
   gameResults(count: number, last: { name: string; score: number } | null): string;
@@ -126,6 +131,19 @@ export function clock(date: Date, style: SpeechStyle): string {
   return new Intl.DateTimeFormat('en-IN', { timeZone: appTimeZone(), hour: 'numeric', minute: '2-digit', hour12: true }).format(date);
 }
 
+/** "Mon, 7 Dec, 10:00 am" / "सोम, 7 दिस॰, 10:00 बजे". */
+export function dayAndClock(date: Date, style: SpeechStyle): string {
+  const day = new Intl.DateTimeFormat(style === 'hi' ? 'hi-IN' : 'en-IN', { timeZone: appTimeZone(), weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  return `${day}, ${clock(date, style)}`;
+}
+
+const VITAL_NAMES: Record<VitalKind, Record<SpeechStyle, string>> = {
+  BLOOD_PRESSURE: { en: 'blood pressure', hi: 'ब्लड प्रेशर', hinglish: 'blood pressure' },
+  BLOOD_GLUCOSE: { en: 'blood sugar', hi: 'ब्लड शुगर', hinglish: 'blood sugar' },
+  BODY_TEMPERATURE: { en: 'temperature', hi: 'तापमान', hinglish: 'temperature' },
+  BLOOD_OXYGEN: { en: 'blood oxygen', hi: 'ब्लड ऑक्सीजन', hinglish: 'blood oxygen' },
+};
+
 const num = (n: number) => Math.round(n).toLocaleString('en-IN');
 
 const GAME_NAMES: Record<GameKey, Record<SpeechStyle, string>> = {
@@ -146,6 +164,9 @@ const SCREEN_LABELS: Record<string, Record<SpeechStyle, string>> = {
   health_profile: { en: 'your health profile', hi: 'आपकी हेल्थ प्रोफाइल', hinglish: 'aapki health profile' },
   add_medicine: { en: 'add medicine', hi: 'नई दवा जोड़ें', hinglish: 'nayi medicine add karna' },
   wearables: { en: 'your health dashboard', hi: 'आपका हेल्थ डैशबोर्ड', hinglish: 'aapka health dashboard' },
+  health_tracker: { en: 'your health tracker', hi: 'आपका हेल्थ ट्रैकर', hinglish: 'aapka health tracker' },
+  elder_health_tracker: { en: 'health tracker', hi: 'हेल्थ ट्रैकर', hinglish: 'health tracker' },
+  find_caregivers: { en: 'Find Caregivers', hi: 'केयरगिवर खोजें', hinglish: 'Find Caregivers' },
   wearable_metric: { en: 'your health history', hi: 'आपकी हेल्थ हिस्ट्री', hinglish: 'aapki health history' },
   activity: { en: 'your activity', hi: 'आपकी गतिविधि', hinglish: 'aapki activity' },
   games: { en: 'the games', hi: 'गेम्स', hinglish: 'games' },
@@ -237,6 +258,12 @@ const EN: Phrases = {
       sleep === null ? 'No sleep data for last night.' : `About ${hm(sleep, 'en')} of sleep last night.`,
       bpm === null ? 'No heart rate readings.' : `Latest heart rate ${Math.round(bpm)} bpm.`,
     ].join(' ') + (bpm !== null ? ` ${NOT_MEDICAL_EN}` : ''),
+  vital: (kind, value, when) =>
+    value ? `Your last recorded ${VITAL_NAMES[kind].en} is ${value}, on ${when}. ${NOT_MEDICAL_EN}` : `There is no recent ${VITAL_NAMES[kind].en} reading in your health tracker.`,
+  bookings: (n, next) =>
+    next ? `You have ${n} upcoming caregiver ${n === 1 ? 'visit' : 'visits'}. The next is ${next.service} with ${next.name}${next.elder ? ` for ${next.elder}` : ''} on ${next.when}.` : "There are no upcoming caregiver visits. Say 'find a caregiver' to look for one.",
+  bookingChange: () => 'Opening your booking. You can change or cancel it there. I have not changed anything.',
+  bookingsFailed: () => "I can't read the bookings right now. Please try again later.",
   healthReadFailed: () => "I can't read your health data right now. Please try again later.",
 
   activity: (a, t) => `You've been active ${a} out of the last ${t} days.`,
@@ -360,6 +387,12 @@ const HI: Phrases = {
       sleep === null ? 'कल रात की नींद का डेटा नहीं है।' : `कल रात लगभग ${hm(sleep, 'hi')} नींद।`,
       bpm === null ? 'धड़कन की कोई रीडिंग नहीं।' : `आखिरी धड़कन ${Math.round(bpm)} bpm।`,
     ].join(' ') + (bpm !== null ? ` ${NOT_MEDICAL_HI}` : ''),
+  vital: (kind, value, when) =>
+    value ? `आपका आख़िरी दर्ज ${VITAL_NAMES[kind].hi} ${value} है, ${when} का। ${NOT_MEDICAL_HI}` : `आपके हेल्थ ट्रैकर में ${VITAL_NAMES[kind].hi} की कोई हाल की रीडिंग नहीं है।`,
+  bookings: (n, next) =>
+    next ? `आपकी ${n} आने वाली केयरगिवर विज़िट ${n === 1 ? 'है' : 'हैं'}। अगली ${next.service}, ${next.name} के साथ${next.elder ? `, ${next.elder} के लिए` : ''}, ${next.when} है।` : "कोई आने वाली केयरगिवर विज़िट नहीं है। नई खोजने के लिए 'केयरगिवर ढूँढो' कहें।",
+  bookingChange: () => 'आपकी बुकिंग खोल रहा हूँ। आप वहाँ उसे बदल या रद्द कर सकते हैं। मैंने कुछ नहीं बदला है।',
+  bookingsFailed: () => 'मैं अभी बुकिंग नहीं पढ़ पा रहा हूँ। कृपया थोड़ी देर बाद कोशिश करें।',
   healthReadFailed: () => 'मैं अभी आपका स्वास्थ्य डेटा नहीं पढ़ पा रहा हूँ। कृपया थोड़ी देर बाद फिर से कोशिश करें।',
 
   activity: (a, t) => `पिछले ${t} दिनों में से ${a} दिन आप सक्रिय रहे।`,
@@ -476,6 +509,12 @@ const HINGLISH: Phrases = {
       sleep === null ? 'Kal raat ki neend ka data nahi hai.' : `Kal raat lagbhag ${hm(sleep, 'hinglish')} neend.`,
       bpm === null ? 'Heart rate ki koi reading nahi.' : `Latest heart rate ${Math.round(bpm)} bpm.`,
     ].join(' ') + (bpm !== null ? ` ${NOT_MEDICAL_HINGLISH}` : ''),
+  vital: (kind, value, when) =>
+    value ? `Aapka last recorded ${VITAL_NAMES[kind].hinglish} ${value} hai, ${when} ka. ${NOT_MEDICAL_HINGLISH}` : `Aapke health tracker mein ${VITAL_NAMES[kind].hinglish} ki koi recent reading nahi hai.`,
+  bookings: (n, next) =>
+    next ? `Aapki ${n} upcoming caregiver visit ${n === 1 ? 'hai' : 'hain'}. Agli ${next.service}, ${next.name} ke saath${next.elder ? `, ${next.elder} ke liye` : ''}, ${next.when} ko hai.` : "Koi upcoming caregiver visit nahi hai. Nayi dhoondne ke liye 'caregiver dhoondo' boliye.",
+  bookingChange: () => 'Aapki booking khol raha hoon. Aap wahan use badal ya cancel kar sakte hain. Maine kuch nahi badla hai.',
+  bookingsFailed: () => 'Main abhi bookings nahi padh pa raha hoon. Thodi der baad try kijiye.',
   healthReadFailed: () => 'Main abhi aapka health data nahi padh paa raha hoon. Thodi der baad try kijiye.',
   activity: (a, t) => `Pichhle ${t} dinon mein se ${a} din aap active rahe.`,
   gameResults: (count, last) => (count === 0 ? 'Aapne pichhle hafte koi game nahi khela.' : `Is hafte aapne ${count} games khele.${last ? ` Aakhri game ${last.name} tha, score ${last.score}.` : ''}`),

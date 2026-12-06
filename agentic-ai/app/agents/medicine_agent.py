@@ -1,6 +1,8 @@
+import asyncio
 import re
 
 from app.agents.guardrails import check_guardrails
+from app.agents.language_cues import with_english_cues
 from app.agents.medicine_information import find_label_interactions
 from app.agents.patient_context import (
     ElderMedicine,
@@ -79,8 +81,8 @@ class MedicineAgent:
        internal-key-protected tool: medicines, prescriptions, confirmed dose history, allergies, the
        deterministic safety engine's open alerts, missing information).
 
-    Deterministic guardrails run first. Gemini may only reword the retrieved reference text, and its
-    output is discarded if it adds a number, a safety claim or a causal claim. The personal facts and
+    Deterministic guardrails run first. The chat model (Sarvam or Gemini) may only reword the
+    retrieved reference text, and its output is discarded if it adds a number, a safety claim or a causal claim. The personal facts and
     safety-engine results are appended afterwards as fixed text, so a model can never change them.
     Dosage is only ever answered from a verified source or the elder's own recorded prescription.
     The agent can never produce an action (`AgentResponse.action` is None)."""
@@ -97,14 +99,28 @@ class MedicineAgent:
         self._retriever = retriever
         self._context_tool = context_tool
 
+    async def answer_information(self, elder_id: str, query: str, language: str, use_patient_context: bool = True) -> AgentResponse:
+        """A medicine question asked in conversation: the same guardrails, retrieval, validation and
+        patient context as `answer`, but never the elder's medicine list as the reply."""
+        guard = check_guardrails(query, lang_of(language))
+        if guard is not None:
+            return AgentResponse(response=guard.text, language=language, sources=[f"guardrail:{guard.kind}"])
+        context = await self._load_context(elder_id) if use_patient_context else None
+        result = await asyncio.to_thread(self._try_general_info, with_english_cues(query), language, context)
+        if result is not None:
+            return result
+        return AgentResponse(response=self._llm.compose("medicine_general_info_not_found"), language=language, sources=[], confidence="low")
+
     async def answer(self, elder_id: str, query: str, language: str) -> AgentResponse:
-        guard = check_guardrails(query)
+        guard = check_guardrails(query, lang_of(language))
         if guard is not None:
             return AgentResponse(response=guard.text, language=language, sources=[f"guardrail:{guard.kind}"])
 
+        query = with_english_cues(query)
         if _mentions_general_info(query):
             context = await self._load_context(elder_id)
-            general_info_answer = self._try_general_info(query, language, context)
+            # In a thread: retrieval and the model call block, and other requests must keep running.
+            general_info_answer = await asyncio.to_thread(self._try_general_info, query, language, context)
             if general_info_answer is not None:
                 return general_info_answer
 
@@ -312,7 +328,7 @@ class MedicineAgent:
                                  patient_context_used=used if personal else [], safety=self._safety(context, own) if personal else None)
 
         docs = [s.document for s, _ in entries]
-        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model)
+        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model, lang)
 
         by_section: dict[str, list[tuple[str, str]]] = {}
         for s, e in entries:
@@ -322,18 +338,21 @@ class MedicineAgent:
             body = f"{body} Note: {' '.join(conflicts)}"
         if any(not e.source.verified for _, e in entries):
             body = f"{body} (This comes from a source that hasn't been clinically verified for this app.)"
+        spoken = with_general_info_disclaimer(body, lang)
         source_line = _source_line(match.name, [(e, s.section) for s, e in entries])
         if source_line:
             body = f"{body} {source_line}"
 
         citations = [Citation(**citation_for(e, s.section, s.id).as_dict()) for s, e in entries]
         citations += [m.citation for m in mentions]
-        response = with_general_info_disclaimer(body)
+        response = with_general_info_disclaimer(body, lang)
         if personal or missing:
             # Fixed, deterministic text about THIS elder — added after any model step.
             response = f"{response} {' '.join([*personal, *missing])}"
+            spoken = f"{spoken} {' '.join([*personal, *missing])}"
         return AgentResponse(
             response=response,
+            spoken_response=spoken,
             language=language,
             sources=[f"knowledge_base:{s.id}" for s, _ in entries] + (["elder_context"] if personal or missing else []),
             citations=citations,
@@ -357,7 +376,8 @@ class MedicineAgent:
             text = "I couldn't find that in the reference. Please ask your doctor or pharmacist."
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
         docs = [focus(s.document, query) for s in hits]
-        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model)
+        lang = lang_of(language)
+        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model, lang)
         citations = [Citation(**citation_from_metadata(d.metadata, d.id).as_dict()) for d in docs]
         first = docs[0].metadata
         pages = ", ".join(dict.fromkeys(f"PDF page {d.metadata.get('page')} ({d.metadata.get('chapter')})" for d in docs))
@@ -366,7 +386,8 @@ class MedicineAgent:
         if unverified:
             body = f"{body} (This comes from a source that hasn't been clinically verified for this app.)"
         return AgentResponse(
-            response=with_general_info_disclaimer(f"{body} {source}"),
+            response=with_general_info_disclaimer(f"{body} {source}", lang),
+            spoken_response=with_general_info_disclaimer(body, lang),
             language=language,
             sources=[f"knowledge_base:{s.id}" for s in hits],
             citations=citations,

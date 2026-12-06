@@ -51,10 +51,12 @@ import '../../features/medication_safety/presentation/report_side_effect_screen.
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
+import '../../features/voice/presentation/assistant_bubble.dart';
 import '../../features/voice/presentation/voice_screen.dart';
 import '../../shared/widgets/care/care_page_transition.dart';
 import '../storage/token_storage.dart';
 import 'app_shell.dart';
+import 'router_state.dart';
 
 const _elderTabs = [
   ShellDestination(path: '/home', icon: Icons.home, label: 'Home'),
@@ -73,8 +75,15 @@ const _caregiverTabs = [
 
 const _publicPaths = ['/login', '/role-selection', '/register', '/welcome'];
 
+final openPopupsProvider = Provider<OpenPopups>((ref) {
+  final popups = OpenPopups();
+  ref.onDispose(popups.dispose);
+  return popups;
+});
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final tokenStorage = ref.watch(tokenStorageProvider);
+  final popups = ref.watch(openPopupsProvider);
 
   // Re-run `redirect` whenever the auth state itself changes. Listening only to the token
   // flag isn't enough: on logout the tokens are cleared (flag flips) *before* the controller
@@ -86,6 +95,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     initialLocation: '/splash',
+    observers: [popups.observer()],
     // A coarse safety net (e.g. logout from anywhere): screens navigate explicitly after
     // login/register/logout themselves, so this mostly guards direct/deep navigation.
     refreshListenable: Listenable.merge([tokenStorage.isAuthenticated, authRefresh]),
@@ -161,6 +171,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/diagnostics', builder: (context, state) => const HealthScreen()),
 
       GoRoute(path: '/voice', builder: (context, state) => const VoiceScreen()),
+      // The same assistant as a pop-up, opened by the icon in the corner of every section.
+      GoRoute(path: '/assistant', pageBuilder: (context, state) => assistantPopupPage(state)),
       // Family calls & chat (only ACCEPTED family links; the backend enforces it).
       GoRoute(path: '/connect', builder: (context, state) => const CommunicationScreen()),
       GoRoute(path: '/connect/call', builder: (context, state) => const CallScreen()),
@@ -242,6 +254,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
 
       ShellRoute(
+        observers: [popups.observer()],
         builder: (context, state, child) => AppShell(currentPath: state.matchedLocation, destinations: _elderTabs, child: child),
         routes: [
           GoRoute(path: '/home', builder: (context, state) => const ElderHomeScreen()),
@@ -251,6 +264,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       ShellRoute(
+        observers: [popups.observer()],
         builder: (context, state, child) => AppShell(currentPath: state.matchedLocation, destinations: _caregiverTabs, child: child),
         routes: [
           GoRoute(path: '/caregiver', builder: (context, state) => const CaregiverHomeScreen()),

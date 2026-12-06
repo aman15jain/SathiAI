@@ -4,12 +4,11 @@ import { HEALTH_METRICS, type HealthMetricType } from './healthMetrics';
 /**
  * DEMO ONLY — synthetic, deterministic health records so the wearable feature can be shown
  * without a smartwatch. Every record is clearly marked (origin DEMO, source "SathiAI Demo Watch
- * (synthetic)", metadata.demo = true) and is only ever created by the demo endpoints, which exist
- * only when WEARABLE_DEMO_MODE=true outside production. These are NOT real readings.
+ * (synthetic)", metadata.demo = true) and is only ever created while
+ * WEARABLE_DEMO_MODE=true, which production refuses. These are NOT real readings.
  *
  * Deterministic: the same elder and day always produce the same values, so reloading is
- * idempotent. Nothing is generated for the future. Blood glucose, body temperature and water
- * intake are deliberately never generated, to show how missing metrics are displayed.
+ * idempotent. Nothing is generated for the future.
  */
 
 export const DEMO_SOURCE = 'SathiAI Demo Watch (synthetic)';

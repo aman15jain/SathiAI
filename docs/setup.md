@@ -249,3 +249,9 @@ Nothing here was weakened.
   over-throttled by one misbehaving client on the same network.
 
 None of these changed in Phase 12 — they're restated here, not newly discovered.
+
+## Sarvam AI (optional)
+
+1. Add `SARVAM_API_KEY=...` to `agentic-ai/.env` (never to Flutter or git).
+2. Keep `LLM_PROVIDER=gemini` and `LLM_API_KEY`; leave `CHAT_PROVIDER=auto` to use Sarvam first and Gemini as fallback.
+3. Restart the AI service. Without the key, chat uses Gemini and speech uses the phone's engines.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ChatTurn } from '../../ai/ai.types';
 import type { DayRef, SpeechStyle, WearableMetric } from './commandRouter';
 
 /** A sensitive action waiting for an explicit yes. Executed only by VoiceAssistantService. */
@@ -30,6 +31,10 @@ export interface ConversationState {
   userId: string;
   /** The last health/medicine topic, so "aur kal?" / "and yesterday?" can be answered. */
   topic?: { kind: 'WEARABLE'; metric: WearableMetric; day: DayRef };
+  /** The medicine last talked about, so "iske side effects?" / "what about its side effects?" works. */
+  lastMedicine?: string;
+  /** Free conversation only, sent to the chat model for follow-ups. App data is never added. */
+  chat?: ChatTurn[];
   lastResponse?: { text: string; style: SpeechStyle };
   pending?: { action: PendingAction; question: string; expiresAt: number; unclear: number };
   awaiting?: { slot: SlotRequest; question: string; expiresAt: number; attempts: number };
@@ -38,6 +43,8 @@ export interface ConversationState {
 
 export const CONVERSATION_TTL_MS = 3 * 60_000;
 export const CONFIRMATION_TTL_MS = 60_000;
+/** Six exchanges. */
+export const MAX_CHAT_TURNS = 12;
 const MAX_CONVERSATIONS = 10_000;
 
 /**

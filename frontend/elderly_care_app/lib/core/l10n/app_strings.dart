@@ -115,6 +115,26 @@ abstract class AppStrings {
   String get voiceTryThese;
   String get voicePrivacyNote;
   List<String> get voiceSuggestions;
+  List<String> get voiceCaregiverSuggestions;
+  String get assistantSubtitle;
+  String get assistantOpen;
+  String get assistantNamaste;
+  String get assistantGreeting;
+  String get quickMedicine;
+  String get quickHealth;
+  String get quickBookings;
+  String get quickMore;
+  String get assistantTapWave;
+  String get assistantTapWaveHint;
+  String get assistantTypeMessage;
+  String get voiceTapToSend;
+  String get assistantInfoTitle;
+  String get assistantInfoBody;
+  String get askMedicineInfo;
+  String get askHealthSummary;
+  String get askBookings;
+  String get askWhoMissed;
+  String get askEldersSummary;
 
   // --- Family calls & chat ---
   String get familyConnect;
@@ -576,7 +596,7 @@ class EnStrings extends AppStrings {
   @override
   String get voiceTryThese => 'You can say';
   @override
-  String get voicePrivacyNote => 'The microphone only listens after you tap it. No audio is recorded.';
+  String get voicePrivacyNote => 'The microphone only listens after you tap it. Your voice may be sent securely to our speech partner, Sarvam AI, to be understood. Sathi does not keep the recording.';
   @override
   List<String> get voiceSuggestions => const [
     'Did I take my medicine today?',
@@ -585,6 +605,59 @@ class EnStrings extends AppStrings {
     'Call my daughter',
     'Open games',
     'Show my medicine safety',
+    'What is my blood pressure?',
+    'Find a caregiver',
+    'Show my messages',
+    'What can you do?',
+  ];
+
+  @override
+  String get assistantSubtitle => 'Your Elder Care Assistant';
+  @override
+  String get assistantOpen => 'Ask SathiAI';
+  @override
+  String get assistantNamaste => 'Namaste! 👋';
+  @override
+  String get assistantGreeting => 'How can I help you today?';
+  @override
+  String get quickMedicine => 'Medicine information';
+  @override
+  String get quickHealth => 'Health check';
+  @override
+  String get quickBookings => 'My bookings';
+  @override
+  String get quickMore => 'More services';
+  @override
+  String get assistantTapWave => 'Tap the wave to speak';
+  @override
+  String get assistantTapWaveHint => 'Ask about medicines, health, bookings or elder care support.';
+  @override
+  String get assistantTypeMessage => 'Type your message...';
+  @override
+  String get voiceTapToSend => 'Tap again when you have finished';
+  @override
+  String get assistantInfoTitle => 'About SathiAI';
+  @override
+  String get assistantInfoBody => 'Talk or type in English, Hindi or a mix of both. SathiAI can tell you about your medicines and health, read your bookings, open screens, and call or message your family after you say yes. Answers come from AI and can be wrong. SathiAI is not a doctor. In an emergency press SOS or call 112.';
+  @override
+  String get askMedicineInfo => 'Tell me about my medicine';
+  @override
+  String get askHealthSummary => 'How is my health?';
+  @override
+  String get askBookings => 'My bookings';
+  @override
+  String get askWhoMissed => 'Who missed a dose today?';
+  @override
+  String get askEldersSummary => 'Give me a summary';
+  @override
+  List<String> get voiceCaregiverSuggestions => const [
+    'Give me a summary',
+    'Who missed a dose today?',
+    'Any unresolved safety alerts?',
+    'Show my mother\'s health',
+    'Find a caregiver',
+    'Show my messages',
+    'What can you do?',
   ];
 
   @override
@@ -1336,7 +1409,7 @@ class HiStrings extends AppStrings {
   @override
   String get voiceTryThese => 'आप कह सकते हैं';
   @override
-  String get voicePrivacyNote => 'माइक्रोफ़ोन तभी सुनता है जब आप उसे दबाते हैं। कोई आवाज़ रिकॉर्ड नहीं होती।';
+  String get voicePrivacyNote => 'माइक्रोफ़ोन तभी सुनता है जब आप उसे दबाते हैं। आपकी आवाज़ समझने के लिए सुरक्षित रूप से हमारे पार्टनर Sarvam AI को भेजी जा सकती है। साथी रिकॉर्डिंग नहीं रखता।';
   @override
   List<String> get voiceSuggestions => const [
     'क्या मैंने आज दवा ली?',
@@ -1345,6 +1418,58 @@ class HiStrings extends AppStrings {
     'मेरी बेटी को कॉल करो',
     'गेम खोलो',
     'दवा सुरक्षा दिखाओ',
+    'मेरा बीपी बताओ',
+    'केयरगिवर ढूँढो',
+    'मैसेज दिखाओ',
+    'आप क्या कर सकते हैं?',
+  ];
+
+  @override
+  String get assistantSubtitle => 'आपका देखभाल सहायक';
+  @override
+  String get assistantOpen => 'SathiAI से पूछें';
+  @override
+  String get assistantNamaste => 'नमस्ते! 👋';
+  @override
+  String get assistantGreeting => 'आज मैं आपकी क्या मदद करूँ?';
+  @override
+  String get quickMedicine => 'दवा की जानकारी';
+  @override
+  String get quickHealth => 'सेहत की जाँच';
+  @override
+  String get quickBookings => 'मेरी बुकिंग';
+  @override
+  String get quickMore => 'और सेवाएँ';
+  @override
+  String get assistantTapWave => 'बोलने के लिए वेव दबाएँ';
+  @override
+  String get assistantTapWaveHint => 'दवा, सेहत, बुकिंग या देखभाल के बारे में पूछें।';
+  @override
+  String get assistantTypeMessage => 'अपना संदेश लिखें...';
+  @override
+  String get voiceTapToSend => 'बोलना पूरा होने पर फिर दबाएँ';
+  @override
+  String get assistantInfoTitle => 'SathiAI के बारे में';
+  @override
+  String get assistantInfoBody => 'हिंदी, अंग्रेज़ी या दोनों मिलाकर बोलें या लिखें। SathiAI आपकी दवाओं और सेहत के बारे में बता सकता है, बुकिंग पढ़ सकता है, स्क्रीन खोल सकता है, और आपके हाँ कहने पर परिवार को कॉल या मैसेज कर सकता है। जवाब AI से आते हैं और ग़लत हो सकते हैं। SathiAI डॉक्टर नहीं है। इमरजेंसी में SOS दबाएँ या 112 पर कॉल करें।';
+  @override
+  String get askMedicineInfo => 'मेरी दवा के बारे में बताओ';
+  @override
+  String get askHealthSummary => 'मेरी सेहत कैसी है?';
+  @override
+  String get askBookings => 'मेरी बुकिंग';
+  @override
+  String get askWhoMissed => 'आज किसकी दवा छूट गई?';
+  @override
+  String get askEldersSummary => 'सारांश बताओ';
+  @override
+  List<String> get voiceCaregiverSuggestions => const [
+    'सारांश बताओ',
+    'आज किसकी दवा छूट गई?',
+    'मेरी माँ की सेहत दिखाओ',
+    'केयरगिवर ढूँढो',
+    'मैसेज दिखाओ',
+    'आप क्या कर सकते हैं?',
   ];
 
   @override

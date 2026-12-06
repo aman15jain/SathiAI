@@ -9,7 +9,7 @@ import '../../auth/domain/app_user.dart';
 /// Pages where a floating mic would be in the way or pointless: the home screen (it has the big
 /// Talk card), the voice screen itself, calls and chats (the chat's own record button sits in the same corner),
 /// the SOS flow, and everything before sign-in.
-const _hiddenPrefixes = ['/home', '/voice', '/connect/call', '/connect/chat', '/emergency', '/splash', '/login', '/register', '/role-selection', '/welcome'];
+const _hiddenPrefixes = ['/home', '/voice', '/assistant', '/connect/call', '/connect/chat', '/emergency', '/splash', '/login', '/register', '/role-selection', '/welcome'];
 
 /// The elder's four tab roots have a bottom navigation bar, so the mic floats above it there.
 const _tabRoots = {'/home', '/medicines', '/family', '/profile'};

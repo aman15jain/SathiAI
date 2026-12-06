@@ -87,6 +87,7 @@ class AssistantAction {
 class AssistantReply {
   const AssistantReply({
     required this.response,
+    this.speech,
     this.sessionId,
     this.category = 'UNKNOWN',
     this.type = 'information',
@@ -105,6 +106,9 @@ class AssistantReply {
   /// information | action | confirmation | question
   final String type;
   final String response;
+
+  /// What to read aloud when it differs from [response] (an answer without its source line).
+  final String? speech;
 
   /// Speech language for TTS: 'hi' or 'en'.
   final String language;
@@ -130,6 +134,7 @@ class AssistantReply {
     category: (json['category'] as String?) ?? 'UNKNOWN',
     type: (json['type'] as String?) ?? 'information',
     response: json['response'] as String,
+    speech: json['speech'] as String?,
     language: (json['language'] as String?) ?? 'en',
     style: (json['style'] as String?) ?? 'en',
     action: json['action'] == null ? null : AssistantAction.fromJson(json['action'] as Map<String, dynamic>),

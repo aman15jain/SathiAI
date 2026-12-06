@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
-/// Speaks the voice assistant's response aloud, on-device. Failing to speak must never
+import 'cloud_voice_output_service.dart';
+import 'speech_api.dart';
+
+/// Speaks the voice assistant's response aloud with the phone's own voice, used when the server
+/// has no speech service (see CloudVoiceOutputService). Failing to speak must never
 /// block the response text from showing on screen — see docs/architecture.md: touch
 /// fallback is always available for every voice feature.
 class VoiceOutputService {
@@ -19,8 +24,8 @@ class VoiceOutputService {
       }
       await _tts.stop();
       await _tts.setLanguage(languageCode);
-      // A slower rate than the plugin default is easier for an elderly user to follow.
-      await _tts.setSpeechRate(0.45);
+      // Normal speed is 1.0 in a browser and 0.5 on a phone.
+      await _tts.setSpeechRate(kIsWeb ? 1.0 : 0.5);
       await _tts.speak(text);
     } catch (_) {
       // Ignored: the response is already shown as text regardless of whether TTS works.
@@ -35,4 +40,4 @@ class VoiceOutputService {
   }
 }
 
-final voiceOutputServiceProvider = Provider<VoiceOutputService>((ref) => VoiceOutputService());
+final voiceOutputServiceProvider = Provider<VoiceOutputService>((ref) => CloudVoiceOutputService(ref.watch(speechApiProvider)));

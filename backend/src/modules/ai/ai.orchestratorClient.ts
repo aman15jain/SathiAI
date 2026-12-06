@@ -1,7 +1,7 @@
 import { env } from '../../config/env';
 import { AppError } from '../../common/errors/AppError';
 import type { KnowledgeInteractionMention, KnowledgeMedicineRef, KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
-import type { AiAnswer, AiOrchestratorClient, InformationCitation, MedicineDescriptor, MedicineInformation } from './ai.types';
+import type { AiAnswer, AiOrchestratorClient, AskOptions, InformationCitation, MedicineDescriptor, MedicineInformation } from './ai.types';
 
 interface HttpCitation {
   source_id: string;
@@ -21,6 +21,7 @@ interface AgentHttpResponse {
   success: boolean;
   type: 'information' | 'action';
   response: string;
+  spoken_response?: string | null;
   language: string;
   sources: string[];
   action: null;
@@ -105,6 +106,7 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
     return {
       type: 'information',
       response: data.response,
+      spoken: data.spoken_response ?? null,
       language: data.language,
       sources: data.sources,
       action: null,
@@ -118,8 +120,15 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
     return this.respond({ elder_id: elderId, mode: 'medicine_query', query, language });
   }
 
-  askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
-    return this.respond({ elder_id: elderId, mode: 'general_question', query, language });
+  askGeneralQuestion(elderId: string, query: string, language: string, options: AskOptions = {}): Promise<AiAnswer> {
+    return this.respond({
+      elder_id: elderId,
+      mode: 'general_question',
+      query,
+      language,
+      history: options.history ?? [],
+      use_patient_context: options.usePatientContext ?? true,
+    });
   }
 
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer> {
