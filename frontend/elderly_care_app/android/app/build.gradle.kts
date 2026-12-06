@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.eldercare.elderly_care_app"
-    compileSdk = flutter.compileSdkVersion
+    // The health plugin (Health Connect client) must be compiled against Android API 37+.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
