@@ -249,16 +249,18 @@ class CallController extends Notifier<CallState> {
   Future<bool> _openMedia() async {
     final engine = ref.read(callMediaEngineFactoryProvider)();
     _engine = engine;
-    List<Map<String, dynamic>> ice;
+    ({List<Map<String, dynamic>> servers, bool relayOnly}) ice;
     try {
-      ice = await _repo.iceServers();
+      ice = await _repo.iceConfig();
     } catch (_) {
-      ice = const [];
+      // Without the list, a call can still connect on the same network (host candidates).
+      ice = (servers: const [], relayOnly: false);
     }
     try {
       await engine.open(
         video: state.isVideo,
-        iceServers: ice,
+        iceServers: ice.servers,
+        relayOnly: ice.relayOnly,
         onIceCandidate: (c) => _signal('ice', c),
         onConnection: _onMediaConnection,
         onRemoteMedia: () => state = state.copyWith(remoteMedia: true),

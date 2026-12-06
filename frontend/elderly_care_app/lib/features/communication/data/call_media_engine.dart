@@ -20,10 +20,12 @@ class MediaAccessException implements Exception {
 /// (or through a TURN relay). Nothing is recorded.
 abstract class CallMediaEngine {
   /// Opens the microphone (and camera for video) and prepares the peer connection.
-  /// Throws [MediaAccessException] when permission is refused.
+  /// Throws [MediaAccessException] when permission is refused. [relayOnly] restricts the
+  /// connection to TURN relay candidates (testing the TURN server).
   Future<void> open({
     required bool video,
     required List<Map<String, dynamic>> iceServers,
+    bool relayOnly = false,
     required void Function(Map<String, dynamic> candidate) onIceCandidate,
     required void Function(MediaConnection state) onConnection,
     required VoidCallback onRemoteMedia,
@@ -63,6 +65,7 @@ class WebRtcCallMediaEngine implements CallMediaEngine {
   Future<void> open({
     required bool video,
     required List<Map<String, dynamic>> iceServers,
+    bool relayOnly = false,
     required void Function(Map<String, dynamic> candidate) onIceCandidate,
     required void Function(MediaConnection state) onConnection,
     required VoidCallback onRemoteMedia,
@@ -84,6 +87,7 @@ class WebRtcCallMediaEngine implements CallMediaEngine {
 
     final pc = await createPeerConnection({
       'iceServers': iceServers,
+      'iceTransportPolicy': relayOnly ? 'relay' : 'all',
       'sdpSemantics': 'unified-plan',
     });
     _pc = pc;

@@ -83,6 +83,12 @@ class FakeCommunicationRepository extends CommunicationRepository {
   @override
   Future<List<CallHistoryEntry>> calls() async => callsToReturn;
 
+  /// What the server's iceTransportPolicy says (WEBRTC_FORCE_RELAY).
+  bool relayOnly = false;
+
+  @override
+  Future<({List<Map<String, dynamic>> servers, bool relayOnly})> iceConfig() async => (servers: await iceServers(), relayOnly: relayOnly);
+
   @override
   Future<List<Map<String, dynamic>>> iceServers() async => [
     {
@@ -98,6 +104,7 @@ class FakeCallMediaEngine implements CallMediaEngine {
   bool opened = false;
   bool closed = false;
   bool? video;
+  bool relayOnly = false;
   bool micOn = true;
   bool cameraOn = true;
   bool speakerOn = false;
@@ -114,12 +121,14 @@ class FakeCallMediaEngine implements CallMediaEngine {
   Future<void> open({
     required bool video,
     required List<Map<String, dynamic>> iceServers,
+    bool relayOnly = false,
     required void Function(Map<String, dynamic> candidate) onIceCandidate,
     required void Function(MediaConnection state) onConnection,
     required VoidCallback onRemoteMedia,
   }) async {
     if (denyPermission) throw MediaAccessException(video);
     this.video = video;
+    this.relayOnly = relayOnly;
     opened = true;
     _onConnection = onConnection;
   }

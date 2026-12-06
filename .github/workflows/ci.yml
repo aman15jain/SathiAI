@@ -52,9 +52,38 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --debug
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: flutter build apk --debug --dart-define=API_BASE_URL=${{ vars.SATHI_TEST_API_URL }}
+        # SATHI_TEST_API_URL (optional repository variable, e.g. https://sathi-test.example.org)
+        # points the downloadable test APK at a reachable server; empty keeps the emulator default.
         # A debug build is enough to prove the project actually compiles end-to-end in CI
         # (a real release build needs signing config this pipeline deliberately doesn't hold).
+      - uses: actions/upload-artifact@v4
+        # Download from the run's "Artifacts" section to install on a phone for the
+        # two-device call test (docs/communication.md).
+        with:
+          name: sathi-debug-apk
+          path: frontend/elderly_care_app/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  flutter-ios:
+    # iOS can only be built on macOS. Unsigned: proves the project (including flutter_webrtc
+    # and the camera/microphone usage strings) compiles; installing on a device needs an
+    # Apple developer signing identity, which CI deliberately doesn't hold.
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend/elderly_care_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build ios --debug --no-codesign
 
   prisma-validate:
     runs-on: ubuntu-latest

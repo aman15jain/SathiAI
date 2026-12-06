@@ -20,7 +20,9 @@
     "demo:setup": "node scripts/demo.mjs setup",
     "demo:seed": "node scripts/demo.mjs seed",
     "demo:dev": "node scripts/demo.mjs dev",
-    "demo:voice": "node scripts/demo-voice-smoke.mjs"
+    "demo:voice": "node scripts/demo-voice-smoke.mjs",
+    "turn:check": "node scripts/turn-check.mjs",
+    "turn:call-test": "node scripts/turn-call-test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.0.0",
