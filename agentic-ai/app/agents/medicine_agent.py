@@ -3,6 +3,7 @@ import re
 
 from app.agents.guardrails import check_guardrails
 from app.agents.indian_brands import find_brands
+from app.agents.known_names import known_names_in
 from app.agents.language_cues import with_english_cues
 from app.agents.medicine_information import find_label_interactions
 from app.agents.patient_context import (
@@ -40,6 +41,11 @@ _BRAND_COMBINED = {
     "en": "This {brand} may contain more than one medicine. Please read me the ingredient names printed on the strip, and I'll tell you about them.",
     "hi": "इस {brand} में एक से ज़्यादा दवाएँ हो सकती हैं। पत्ती पर लिखे दवा के नाम मुझे पढ़कर बताइए, फिर मैं उनके बारे में बताऊँगा।",
     "hinglish": "Is {brand} mein ek se zyada dawaiyan ho sakti hain. Strip par likhe dawai ke naam mujhe padhkar bataiye, phir main unke baare mein bataunga.",
+}
+_NO_INFORMATION = {
+    "en": "I don't have general information about {names} yet. Please ask your doctor or pharmacist.",
+    "hi": "मेरे पास अभी {names} के बारे में और जानकारी नहीं है। कृपया अपने डॉक्टर या फार्मासिस्ट से पूछें।",
+    "hinglish": "Mere paas abhi {names} ke baare mein aur jaankari nahi hai. Please apne doctor ya pharmacist se poochhiye.",
 }
 _TELL_ME_THE_NAME = {
     "en": "Which medicine do you mean? Please tell me the name printed on the strip, and I'll tell you about it.",
@@ -218,17 +224,27 @@ class MedicineAgent:
         """Looks a well-known Indian brand ("Dolo 650") up by its generic name. A brand in the elder's own
         list is left alone: what their record says it contains counts for more."""
         brands = find_brands(query)
-        if not brands or medicines_named_in(query, elder_medicines(self._retriever.catalog, context)):
-            return self._general_info(query, language, context, talk)
+        catalog = self._retriever.catalog
         lang = lang_of(language)
+        own = bool(medicines_named_in(query, elder_medicines(catalog, context)))
+        if not brands or own:
+            names = [] if own or catalog.identify(query).found or _mentions_adherence(query) else known_names_in(query)
+            if names:
+                text = _NO_INFORMATION[lang].format(names=join_names(names, lang))
+                return AgentResponse(response=text, language=language, sources=[], confidence="low")
+            return self._general_info(query, language, context, talk)
         combined = next((b for b in brands if b.combined), None)
         if combined:
             return AgentResponse(response=_BRAND_COMBINED[lang].format(brand=combined.name), language=language, sources=["brand_names"], confidence="low")
         generics = list(dict.fromkeys(g for b in brands for g in b.generics))
+        intro = " ".join(_BRAND_CONTAINS[lang].format(brand=b.name, names=join_names(list(b.generics), lang)) for b in brands)
+        unknown = [g for g in generics if not catalog.identify(g).found]
+        if unknown:
+            text = f"{intro} {_NO_INFORMATION[lang].format(names=join_names(unknown, lang))}"
+            return AgentResponse(response=text, language=language, sources=["brand_names"], confidence="low")
         answer = self._general_info(f"{query} ({' '.join(generics)})", language, context, talk)
         if answer is None:
             return None
-        intro = " ".join(_BRAND_CONTAINS[lang].format(brand=b.name, names=join_names(list(b.generics), lang)) for b in brands)
         spoken = f"{intro} {answer.spoken_response}" if answer.spoken_response else None
         return answer.model_copy(update={"response": f"{intro} {answer.response}", "spoken_response": spoken, "sources": ["brand_names", *answer.sources]})
 

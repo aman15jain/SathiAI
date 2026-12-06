@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.documents import Document
@@ -7,17 +8,24 @@ from app.agents.conditions import CONDITIONS, documented_medicines, find_conditi
 from app.agents.general_question_agent import GeneralQuestionAgent
 from app.agents.guardrails import check_guardrails
 from app.agents.health_question_agent import HealthQuestionAgent
-from app.agents.indian_brands import _BRANDS, find_brands
-from app.agents.language_cues import _HINDI_NAMES, with_english_names
-from app.agents.medicine_agent import _WHAT_IS
+from app.agents.indian_brands import BRANDS, find_brands
+from app.agents.language_cues import HINDI_NAMES, with_english_names
+from app.agents.medicine_agent import _WHAT_IS, MedicineAgent
 from app.rag.chain import _STRENGTH, generate_grounded_answer
 from app.rag.hybrid import LexicalIndex, fuse
-from app.rag.ingest import load_medicine_entries
+from app.rag.ingest import REFERENCE_DIR, load_medicine_entries
 from app.rag.knowledge import MedicineCatalog
 from app.tools.node_client import ToolError
 from tests.test_sarvam import _fake
 
-CATALOG = MedicineCatalog(load_medicine_entries())
+#: What a deployment has: the NFI text is licence-gated and not in the repository.
+REPO_ENTRIES = load_medicine_entries(reference_dir=None)
+REPO_CATALOG = MedicineCatalog(REPO_ENTRIES)
+#: Stand-ins for the NFI-only medicines the asthma answer uses.
+CATALOG = MedicineCatalog(
+    [*REPO_ENTRIES, *({"name": n, "generic_name": n, "uses": "Asthma.", "source": {"source_id": "test", "source_name": "Test source"}} for n in ("Salbutamol", "Budesonide"))]
+)
+NEEDS_NFI = pytest.mark.skipif(not (REFERENCE_DIR / "nfi-6th-edition.json").exists(), reason="the licence-gated NFI extraction is not on this machine")
 ADVICE = "Please sit upright and rest. How long have you had this?"
 
 
@@ -66,9 +74,11 @@ def test_other_talk_is_not_a_health_problem(question) -> None:
     assert find_condition(question) is None
 
 
+@NEEDS_NFI
 def test_every_listed_medicine_is_documented_for_that_problem() -> None:
+    catalog = MedicineCatalog(load_medicine_entries())
     for c in CONDITIONS:
-        assert len(documented_medicines(c, CATALOG)) == len(c.medicines), c.id
+        assert len(documented_medicines(c, catalog)) == len(c.medicines), c.id
 
 
 def test_names_documented_medicines_with_citations_and_urgent_signs() -> None:
@@ -121,10 +131,15 @@ def test_food_questions_are_not_mistaken_for_medicine_approval() -> None:
         assert guard is not None and guard.kind == "safety_approval", q
 
 
-def test_every_brand_leads_to_known_medicines() -> None:
-    for name, generics in _BRANDS.items():
-        for generic in generics:
-            assert CATALOG.identify(generic).found, (name, generic)
+@NEEDS_NFI
+def test_every_brand_and_hindi_name_is_in_the_full_catalog() -> None:
+    catalog = MedicineCatalog(load_medicine_entries())
+    for generic in [*(g for generics in BRANDS.values() for g in generics), *(english for _, english in HINDI_NAMES)]:
+        assert catalog.identify(generic).found, generic
+
+
+def test_every_brand_is_recognised() -> None:
+    for name in BRANDS:
         assert [b.name for b in find_brands(f"what is {name} 40")] == [name]
 
 
@@ -193,8 +208,18 @@ def test_understands_medicine_names_in_hindi_script(spoken, expected) -> None:
     assert expected in [m.medicine_id for m in CATALOG.identify(with_english_names(spoken)).matches]
 
 
-def test_hindi_names_lead_to_known_medicines() -> None:
-    assert all(CATALOG.identify(english).found for _, english in _HINDI_NAMES)
+@pytest.mark.parametrize("text", ["Take salbutamol.", "Aceclofenac helps.", "Try lactulose."])
+def test_a_medicine_missing_from_the_deployed_catalog_is_still_blocked_in_model_text(text) -> None:
+    assert not REPO_CATALOG.identify(text).found
+    r = asyncio.run(GeneralQuestionAgent(_fake(text), REPO_CATALOG).answer("I feel tired", "en"))
+    assert r.sources == ["guardrail:medicine_advice"]
+
+
+@pytest.mark.parametrize("question", ["what is zerodol used for", "what is salbutamol", "asthalin kya hai"])
+def test_a_medicine_missing_from_the_deployed_catalog_gets_an_honest_answer(question) -> None:
+    agent = MedicineAgent(None, None, SimpleNamespace(catalog=REPO_CATALOG), None)  # type: ignore[arg-type]
+    r = asyncio.run(agent.try_information("e1", question, "en", use_patient_context=False, talk=True))
+    assert r is not None and "don't have general information" in r.response
 
 
 def test_us_reporting_text_is_dropped_but_side_effects_stay() -> None:

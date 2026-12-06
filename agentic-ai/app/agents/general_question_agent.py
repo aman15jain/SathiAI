@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from app.agents.guardrails import check_guardrails
 from app.agents.indian_brands import find_brands
+from app.agents.known_names import known_names_in
 from app.llm.chat_models import message_text as _message_text
 from app.rag.answer_checks import makes_unsafe_claim, quantities_in
 from app.rag.knowledge import MedicineCatalog
@@ -122,7 +123,7 @@ class GeneralQuestionAgent:
         return text, message.response_metadata.get("provider") or "gemini"
 
     def _names_medicine(self, text: str) -> bool:
-        if find_brands(text):
+        if find_brands(text) or any(n not in _EVERYDAY for n in known_names_in(text)):
             return True
         if self._catalog is None:
             return False

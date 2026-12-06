@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_BRANDS: dict[str, tuple[str, ...]] = {
+BRANDS: dict[str, tuple[str, ...]] = {
     "Dolo": ("paracetamol",),
     "Crocin": ("paracetamol",),
     "Calpol": ("paracetamol",),
@@ -59,7 +59,7 @@ _SPELLINGS = {
 }  # fmt: skip
 #: Letters or words after the name that mean a different, combined product.
 _VARIANT = r"(?:[ -]*\d+)?[ -]*(?:p|sp|th|mr|h|am|at|av|ct|ln|beta|gold|gp|m|met|lc|fx|bl|d|dsr|l|cv|f|asp|trio|plus|cold|flu|pain relief)[ -]?\d*(?!\w)"
-_PATTERNS = {name: re.compile(rf"(?<!\w)(?:{_SPELLINGS.get(name, name.lower())})(?![^\W\d_])(?P<variant>{_VARIANT})?", re.I) for name in _BRANDS}
+_PATTERNS = {name: re.compile(rf"(?<!\w)(?:{_SPELLINGS.get(name, name.lower())})(?![^\W\d_])(?P<variant>{_VARIANT})?", re.I) for name in BRANDS}
 
 
 @dataclass(frozen=True)
@@ -71,4 +71,4 @@ class Brand:
 
 
 def find_brands(text: str) -> list[Brand]:
-    return [Brand(name, _BRANDS[name], bool(m["variant"])) for name, p in _PATTERNS.items() if (m := p.search(text))]
+    return [Brand(name, BRANDS[name], bool(m["variant"])) for name, p in _PATTERNS.items() if (m := p.search(text))]

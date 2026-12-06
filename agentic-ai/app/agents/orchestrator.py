@@ -3,6 +3,7 @@ from app.agents.conditions import find_condition
 from app.agents.general_question_agent import GeneralQuestionAgent
 from app.agents.health_question_agent import HealthQuestionAgent
 from app.agents.indian_brands import find_brands
+from app.agents.known_names import known_names_in
 from app.agents.language_cues import mentions_medicine, with_english_cues, with_english_names
 from app.agents.medicine_agent import MedicineAgent
 from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_label_interactions, find_side_effect_mentions
@@ -46,7 +47,7 @@ class Orchestrator:
             query = with_english_names(request.query or "")
             # Medicine questions always go through retrieval, validation and the elder's own context,
             # never to free conversation, whichever provider is answering.
-            named = self._retriever.catalog.identify(query).found or bool(find_brands(query))
+            named = self._retriever.catalog.identify(query).found or bool(find_brands(query) or known_names_in(query))
             condition = None if named else find_condition(query)
             # "Which medicine for asthma?", "I have acidity": about a health problem. A question about
             # side effects, warnings or interactions is still a medicine question.

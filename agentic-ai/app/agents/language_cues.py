@@ -26,7 +26,7 @@ _CUES: list[tuple[re.Pattern[str], str]] = [
     ]
 ]
 #: Common medicines as Hindi speech recognition writes them. The catalog is in English.
-_HINDI_NAMES: list[tuple[re.Pattern[str], str]] = [
+HINDI_NAMES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(pattern), english)
     for pattern, english in [
         ("पै?रासिटामोल|पेरासिटामोल|पैरासीटामोल", "paracetamol"),
@@ -68,7 +68,7 @@ def with_english_cues(question: str) -> str:
 
 
 def with_english_names(question: str) -> str:
-    names = [english for pattern, english in _HINDI_NAMES if pattern.search(question)]
+    names = [english for pattern, english in HINDI_NAMES if pattern.search(question)]
     return f"{question} ({' '.join(names)})" if names else question
 
 
