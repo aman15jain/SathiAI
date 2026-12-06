@@ -11,6 +11,7 @@ import '../../medicines/domain/medicine_models.dart';
 import '../application/medication_safety_providers.dart';
 import '../data/medication_safety_repository.dart';
 import '../domain/medication_safety_models.dart';
+import 'safety_coverage_section.dart';
 import 'safety_dashboard_widgets.dart';
 import 'safety_widgets.dart';
 
@@ -132,8 +133,11 @@ class _MedicationSafetyScreenState extends ConsumerState<MedicationSafetyScreen>
     final review = s.openConcerns.where((c) => c.requiresProfessionalReview).toList();
     final missing = s.openConcerns.where((c) => !c.requiresProfessionalReview).toList();
     return [
-      SafetyStatusCard(status: s.status, caveat: s.caveat, subtitle: lastCheckedText(s.lastCheckedAt)),
-      const SizedBox(height: CareSpacing.md),
+      // Only the last-check time is kept from the old status box.
+      Padding(
+        padding: const EdgeInsets.only(bottom: CareSpacing.md),
+        child: Text(lastCheckedText(s.lastCheckedAt), style: text.bodyMedium),
+      ),
       if (s.openConcerns.isNotEmpty) ...[ConcernCategoryChips(concerns: s.openConcerns), const SizedBox(height: CareSpacing.md)],
       if (_isElder) ...[
         Row(
@@ -190,21 +194,9 @@ class _MedicationSafetyScreenState extends ConsumerState<MedicationSafetyScreen>
       _AdherenceSection(elderId: _id, summary: s),
       gap,
       _SideEffectsSection(elderId: _id),
-      if (s.coverage.any((c) => c.incomplete || c.status == 'LIMITED')) ...[
+      if (s.coverage.any(SafetyCoverageSection.needsAttention)) ...[
         gap,
-        Text('What could not be fully checked', style: text.titleLarge),
-        const SizedBox(height: CareSpacing.sm),
-        for (final c in s.coverage.where((c) => c.incomplete || c.status == 'LIMITED'))
-          Padding(
-            padding: const EdgeInsets.only(bottom: CareSpacing.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(c.label, style: text.titleSmall),
-                for (final n in c.notes) Text(n, style: text.bodyMedium),
-              ],
-            ),
-          ),
+        SafetyCoverageSection(coverage: s.coverage),
       ],
       gap,
       Text('Medication history', style: text.titleLarge),

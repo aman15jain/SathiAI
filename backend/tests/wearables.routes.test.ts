@@ -62,7 +62,7 @@ describe('wearables: consent, sync and dedupe', () => {
     const { app } = buildTestApp();
     const { et } = await setup(app);
     await connect(app, et);
-    const total = (value: number) => ({ metricType: 'STEPS', value, unit: 'count', startTime: minutesAgo(120), endTime: minutesAgo(1), sourceName: 'Health Connect', aggregate: true });
+    const total = (value: number) => ({ metricType: 'STEPS', value, unit: 'count', startTime: minutesAgo(2), endTime: minutesAgo(1), sourceName: 'Health Connect', aggregate: true });
     await request(app).post('/api/wearables/sync').set(auth(et)).send({ platform: 'HEALTH_CONNECT', records: [total(1200)] });
     const second = await request(app).post('/api/wearables/sync').set(auth(et)).send({ platform: 'HEALTH_CONNECT', records: [total(2600)] });
     expect(second.body).toMatchObject({ inserted: 0, updated: 1 });

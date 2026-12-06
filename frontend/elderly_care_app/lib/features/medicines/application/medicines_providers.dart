@@ -8,15 +8,29 @@ import '../data/medicines_repository.dart';
 import '../domain/dose_window.dart';
 import '../domain/medicine_models.dart';
 
+/// Keeps an autoDispose provider's data for a short while after the last screen stops watching
+/// it, so hopping between tabs doesn't refetch from the server every time. Anything that changes
+/// the data still calls `ref.invalidate`, which refetches immediately; pull-to-refresh does too.
+void _keepFor(Ref ref, [Duration duration = const Duration(seconds: 45)]) {
+  final link = ref.keepAlive();
+  Timer? timer;
+  ref.onCancel(() => timer = Timer(duration, link.close));
+  ref.onResume(() => timer?.cancel());
+  ref.onDispose(() => timer?.cancel());
+}
+
 final medicinesListProvider = FutureProvider.autoDispose<List<Medicine>>((ref) {
+  _keepFor(ref);
   return ref.watch(medicinesRepositoryProvider).listMedicines();
 });
 
 final todayDosesProvider = FutureProvider.autoDispose<List<MedicineDose>>((ref) {
+  _keepFor(ref);
   return ref.watch(medicinesRepositoryProvider).listDoses();
 });
 
 final adherenceSummaryProvider = FutureProvider.autoDispose<AdherenceSummary>((ref) {
+  _keepFor(ref);
   return ref.watch(medicinesRepositoryProvider).adherenceSummary();
 });
 

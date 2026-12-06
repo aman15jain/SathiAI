@@ -26,13 +26,13 @@ void main() {
     expect(find.text("Your email can't be changed here."), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), 'Rose Sharma');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number (optional)'), '+91 98765 43210');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number (optional)'), '9876543210');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(harness.auth.profileUpdates, [(fullName: 'Rose Sharma', phone: '+91 98765 43210', preferredLanguage: null)]);
+    expect(harness.auth.profileUpdates, [(fullName: 'Rose Sharma', phone: '+919876543210', preferredLanguage: null)]);
     expect(find.text('Rose Sharma'), findsOneWidget);
-    expect(find.text('+91 98765 43210'), findsOneWidget);
+    expect(find.text('9876543210'), findsOneWidget);
   });
 
   testWidgets('Edit Profile validates name and phone before saving', (tester) async {
@@ -42,12 +42,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Full name'), '  ');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number (optional)'), 'call me');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number (optional)'), '12345');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(find.text('Please enter your name'), findsOneWidget);
-    expect(find.text('Enter a valid phone number'), findsOneWidget);
+    expect(find.text('Enter a 10-digit mobile number'), findsOneWidget);
     expect(harness.auth.profileUpdates, isEmpty);
   });
 
