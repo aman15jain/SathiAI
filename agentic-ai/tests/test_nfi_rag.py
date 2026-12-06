@@ -177,6 +177,44 @@ def test_grouped_embedding_one_call_per_record_with_budget_and_resume() -> None:
     assert (third.embedding_calls, third.added, third.removed) == (0, 0, 0)
 
 
+def test_pause_between_batches_only_when_more_remain(monkeypatch) -> None:
+    import app.rag.ingest as ingest_module
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(ingest_module, "UPSERT_BATCH_SIZE", 1)
+    store = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    topics = topics_to_documents(TOPICS, NFI)
+    report = ingest_knowledge_base(store, ENTRIES, "m", topics, pause_seconds=15.0)
+    assert report.pending == 0
+    # 4 records in batches of 1 -> a pause before every batch except the first; none when unchanged.
+    assert sleeps == [15.0] * (report.embedding_calls - 1)
+    sleeps.clear()
+    ingest_knowledge_base(store, ENTRIES, "m", topics, pause_seconds=15.0)
+    assert sleeps == []
+
+
+def test_rate_limit_is_retried_across_several_waits(monkeypatch) -> None:
+    import app.rag.ingest as ingest_module
+
+    waits: list[float] = []
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: waits.append(s))
+    inner = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    real_embed = inner.embed_texts
+    failures = {"left": 3}
+
+    def flaky(texts):
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise RuntimeError("429 Too Many Requests")
+        return real_embed(texts)
+
+    inner.embed_texts = flaky  # type: ignore[method-assign]
+    report = ingest_knowledge_base(inner, ENTRIES, "m", topics_to_documents(TOPICS, NFI))
+    assert report.pending == 0
+    assert waits == [20.0, 65.0, 65.0]  # three 429s survived, then it carried on
+
+
 def test_sync_never_deletes_another_environments_sources() -> None:
     """A process without a (gitignored) reference file must not wipe that source's vectors from a
     shared database; chunks of sources it loaded are still cleaned up."""

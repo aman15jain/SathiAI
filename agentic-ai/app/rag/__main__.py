@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     settings = get_settings()
     store = KnowledgeVectorStore(create_pgvector_store(settings, get_embeddings(settings)), id_prefix_for(settings.effective_collection))
-    report = ingest_knowledge_base(store, load_medicine_entries(), settings.embedding_model_id, load_reference_topics(), args.max_embeddings, settings.embedding_provider != "local")
+    report = ingest_knowledge_base(store, load_medicine_entries(), settings.embedding_model_id, load_reference_topics(), args.max_embeddings, settings.embedding_provider != "local", settings.rag_embed_pause_seconds)
     print(
         f"added={report.added} updated={report.updated} unchanged={report.unchanged} removed={report.removed} "
         f"embedding_requests={report.embedding_calls} pending={report.pending}"
