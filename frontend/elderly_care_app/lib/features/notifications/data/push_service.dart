@@ -81,9 +81,13 @@ class PushService {
             AndroidFlutterLocalNotificationsPlugin
           >()
           ?.requestNotificationsPermission();
+      // Still the working token API; newer firebase_messaging deprecates it in favour of register().
+      // ignore: deprecated_member_use
       _token = await messaging.getToken();
       if (_token != null) await _send(_token!);
       await _refreshSub?.cancel();
+      // Still the working token API; newer firebase_messaging deprecates it in favour of register().
+      // ignore: deprecated_member_use
       _refreshSub = messaging.onTokenRefresh.listen(_send);
       await _foregroundSub?.cancel();
       _foregroundSub = FirebaseMessaging.onMessage.listen(_showForeground);

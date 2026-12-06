@@ -121,8 +121,7 @@ export function generateDemoRecords(elderId: string, now: Date, days = DEMO_HIST
       add('EXERCISE_DURATION', minutes, at(8 * 60), at(8 * 60 + minutes), key);
     }
 
-    // --- daily vitals (overnight respiratory rate, morning temperature, fasting + post-lunch glucose, water) ---
-    add('RESPIRATORY_RATE', Math.round(15 + (r() - 0.5) * 3), new Date(wake.getTime() - 60 * MIN), new Date(wake.getTime() - 60 * MIN), key);
+    // --- daily vitals (morning temperature, fasting + post-lunch glucose, water); respiratory rate is added with sleep above ---
     add('BODY_TEMPERATURE', Math.round((36.6 + (r() - 0.5) * 0.5) * 10) / 10, at(7 * 60 + 15), at(7 * 60 + 15), key);
     add('BLOOD_GLUCOSE', Math.round(105 + (r() - 0.5) * 20), at(7 * 60 + 20), at(7 * 60 + 20), `${key}:fasting`, { mealRelation: 'FASTING' });
     add('BLOOD_GLUCOSE', Math.round(150 + (r() - 0.5) * 30), at(14 * 60 + 30), at(14 * 60 + 30), `${key}:post-meal`, { mealRelation: 'AFTER_MEAL' });

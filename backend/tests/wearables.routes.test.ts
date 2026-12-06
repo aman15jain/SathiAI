@@ -142,8 +142,9 @@ describe('wearables: demo mode is separate from real data', () => {
     const summary = await request(app).get('/api/wearables/summary?days=30').set(auth(et));
     expect(summary.body).toMatchObject({ demoMode: true, demoLabel: 'DEMO DATA – NOT REAL HEALTH READINGS' });
     expect(summary.body.latest.HEART_RATE.source).toBe('SathiAI Demo Watch (synthetic)');
-    expect(summary.body.latest.BLOOD_GLUCOSE).toBeUndefined();
-    expect(summary.body.missingMetrics).toEqual(expect.arrayContaining(['BLOOD_GLUCOSE', 'BODY_TEMPERATURE', 'HYDRATION']));
+    // The real glucose reading is never mixed into demo mode: only the synthetic one shows.
+    expect(summary.body.latest.BLOOD_GLUCOSE.source).toBe('SathiAI Demo Watch (synthetic)');
+    expect(summary.body.latest.BLOOD_GLUCOSE.value).not.toBe(110);
     expect(summary.body.daily).toHaveLength(30);
     expect(summary.body.lastSleep.stages.deep).toBeGreaterThan(0);
 

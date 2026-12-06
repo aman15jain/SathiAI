@@ -30,13 +30,12 @@ describe('demo data generator', () => {
     expect(new Set(a.map((r) => r.dedupeKey)).size).toBe(a.length);
   });
 
-  it('differs per elder and deliberately leaves some metrics missing', () => {
+  it('differs per elder and covers every sensor metric the tracker shows', () => {
     const a = generateDemoRecords('elder-1', NOW, 7);
     const b = generateDemoRecords('elder-2', NOW, 7);
     expect(a.map((r) => r.value)).not.toEqual(b.map((r) => r.value));
     const types = new Set(a.map((r) => r.metricType));
-    for (const missing of ['BLOOD_GLUCOSE', 'BODY_TEMPERATURE', 'HYDRATION']) expect(types.has(missing as never)).toBe(false);
-    for (const present of ['HEART_RATE', 'STEPS', 'SLEEP_SESSION', 'SLEEP_DEEP', 'BLOOD_OXYGEN', 'HEART_RATE_VARIABILITY']) expect(types.has(present as never)).toBe(true);
+    for (const present of ['BLOOD_GLUCOSE', 'BODY_TEMPERATURE', 'HYDRATION', 'RESPIRATORY_RATE', 'HEART_RATE', 'STEPS', 'SLEEP_SESSION', 'SLEEP_DEEP', 'BLOOD_OXYGEN', 'HEART_RATE_VARIABILITY']) expect(types.has(present as never)).toBe(true);
   });
 });
 
