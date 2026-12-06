@@ -27,6 +27,9 @@ import { MedicationSafetyService } from './modules/medicationSafety/medicationSa
 import { FamilyService } from './modules/family/family.service';
 import { prisma } from './prisma/client';
 import { HttpAiClient } from './services/aiClient';
+import { PrismaCommunicationRepository } from './modules/communication/communication.repository';
+import { attachCommunicationGateway } from './modules/communication/communication.gateway';
+import { buildCommunicationService } from './routes';
 
 const jwtConfig: JwtConfig = {
   accessSecret: env.JWT_SECRET,
@@ -43,6 +46,9 @@ const auditLogger = new PrismaAuditLogger(prisma);
 const medicinesRepository = new PrismaMedicinesRepository(prisma);
 const medicationSafetyRepository = new PrismaMedicationSafetyRepository(prisma);
 const aiOrchestratorClient = new HttpAiOrchestratorClient();
+const communicationRepository = new PrismaCommunicationRepository(prisma);
+// Shared by the REST routes and the Socket.IO gateway (call signalling, live messages).
+const communicationService = buildCommunicationService({ communicationRepository, familyRepository, notificationsRepository });
 // Fails fast on an invalid reference file: the safety engine must never run on data it can't trust.
 const clinicalReference = ClinicalReference.fromFile(env.CLINICAL_REFERENCE_PATH);
 logger.info({ verifiedIngredients: clinicalReference.verifiedIngredientCount, interactionData: clinicalReference.hasAnyInteractionData() }, 'clinical reference loaded');
@@ -66,6 +72,9 @@ const app = createApp({
   wearablesRepository: new PrismaWearablesRepository(prisma),
   wearableDemoMode: env.wearableDemoMode,
   careProvidersRepository: new PrismaCareProvidersRepository(prisma),
+  communicationRepository,
+  communicationService,
+  iceConfig: env.iceConfig,
   internalApiKey: env.AI_SERVICE_API_KEY,
   auditLogger,
   jwt: jwtConfig,
@@ -76,6 +85,7 @@ const app = createApp({
 });
 
 const server = app.listen(env.PORT, () => logger.info({ port: env.PORT, wearableDemoMode: env.wearableDemoMode }, 'backend listening'));
+const io = attachCommunicationGateway(server, communicationService, env.JWT_SECRET, env.corsOrigins);
 if (env.wearableDemoMode) logger.warn('WEARABLE_DEMO_MODE is ON: wearable screens show synthetic demo data, real wearable sync is disabled.');
 // Guards against a connection that opens but never finishes sending headers/a request
 // (e.g. a slow-loris-style client) from holding a socket open indefinitely. headersTimeout
@@ -116,6 +126,7 @@ function shutdown(signal: string) {
   logger.info({ signal }, 'shutting down');
   clearInterval(reminderSweepTimer);
   clearInterval(medicationReviewTimer);
+  void io.close();
   server.close(() => {
     void prisma.$disconnect().finally(() => process.exit(0));
   });

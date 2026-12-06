@@ -14,6 +14,9 @@ import '../../features/care_providers/presentation/care_providers_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_intro_screen.dart';
 import '../../features/caregiver_onboarding/presentation/caregiver_welcome_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
+import '../../features/communication/presentation/call_screen.dart';
+import '../../features/communication/presentation/chat_screen.dart';
+import '../../features/communication/presentation/communication_screen.dart';
 import '../../features/emergency/presentation/caregiver_emergency_screen.dart';
 import '../../features/emergency/presentation/emergency_contacts_screen.dart';
 import '../../features/emergency/presentation/sos_screen.dart';
@@ -138,6 +141,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/diagnostics', builder: (context, state) => const HealthScreen()),
 
       GoRoute(path: '/voice', builder: (context, state) => const VoiceScreen()),
+      // Family calls & chat (only ACCEPTED family links; the backend enforces it).
+      GoRoute(path: '/connect', builder: (context, state) => const CommunicationScreen()),
+      GoRoute(path: '/connect/call', builder: (context, state) => const CallScreen()),
+      GoRoute(
+        path: '/connect/chat/:userId',
+        builder: (context, state) => ChatScreen(userId: state.pathParameters['userId']!, name: state.extra as String?),
+      ),
       GoRoute(path: '/games', builder: (context, state) => const GamesScreen()),
       GoRoute(
         path: '/games/memory-match',

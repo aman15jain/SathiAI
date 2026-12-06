@@ -7,6 +7,15 @@
     <!-- Voice layer: on-device speech-to-text for the voice assistant screen — see
          docs/architecture.md. Audio is only captured while the elder is actively listening. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Family calls (flutter_webrtc): the microphone and camera are used only during a call the
+         user started or answered. Nothing is recorded. See docs/communication.md. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <!-- Wearables (Phase 14): READ-only access to Health Connect, requested at run time only after the
          elder consents, and only for the metrics they select. SathiAI never writes health data. -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>

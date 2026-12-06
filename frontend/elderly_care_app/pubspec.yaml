@@ -49,6 +49,8 @@ dependencies:
   shared_preferences: ^2.5.5
   material_ui: ^1.12.0
   health: 14.0.0
+  flutter_webrtc: ^1.7.0
+  socket_io_client: ^3.1.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

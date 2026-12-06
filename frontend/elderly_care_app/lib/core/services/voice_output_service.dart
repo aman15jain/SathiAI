@@ -7,9 +7,16 @@ import 'package:flutter_tts/flutter_tts.dart';
 class VoiceOutputService {
   VoiceOutputService() : _tts = FlutterTts();
   final FlutterTts _tts;
+  bool _configured = false;
 
+  /// Speaks [text] and completes when speaking has finished (or was stopped), so the
+  /// screen can show the "speaking" state and then listen for a follow-up.
   Future<void> speak(String text, {required String languageCode}) async {
     try {
+      if (!_configured) {
+        await _tts.awaitSpeakCompletion(true);
+        _configured = true;
+      }
       await _tts.stop();
       await _tts.setLanguage(languageCode);
       // A slower rate than the plugin default is easier for an elderly user to follow.
@@ -20,7 +27,12 @@ class VoiceOutputService {
     }
   }
 
-  Future<void> stop() => _tts.stop();
+  /// Stops speaking immediately (the user interrupted or said "stop").
+  Future<void> stop() async {
+    try {
+      await _tts.stop();
+    } catch (_) {}
+  }
 }
 
 final voiceOutputServiceProvider = Provider<VoiceOutputService>((ref) => VoiceOutputService());

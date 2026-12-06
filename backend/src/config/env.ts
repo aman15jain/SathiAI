@@ -40,6 +40,16 @@ const schema = z.object({
   // Local demonstrations only: synthetic, clearly-labelled health data and no real sync. Refused
   // in production (below) so demo data can never reach real health records.
   WEARABLE_DEMO_MODE: z.enum(['true', 'false']).default('false'),
+
+  // --- Family calls (Phase 16) ---
+  // WebRTC ICE servers handed to the app. Empty works on one machine / one Wi-Fi network; calls
+  // across different networks need STUN and usually a TURN relay (e.g. self-hosted coturn).
+  WEBRTC_STUN_URLS: z.string().default(''),
+  WEBRTC_TURN_URLS: z.string().default(''),
+  WEBRTC_TURN_USERNAME: z.string().default(''),
+  WEBRTC_TURN_CREDENTIAL: z.string().default(''),
+  // coturn static-auth-secret: when set, short-lived TURN credentials are generated per user.
+  WEBRTC_TURN_SECRET: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -56,6 +66,13 @@ if (parsed.data.WEARABLE_DEMO_MODE === 'true' && parsed.data.NODE_ENV === 'produ
 export const env = {
   ...parsed.data,
   wearableDemoMode: parsed.data.WEARABLE_DEMO_MODE === 'true',
+  iceConfig: {
+    stunUrls: parsed.data.WEBRTC_STUN_URLS,
+    turnUrls: parsed.data.WEBRTC_TURN_URLS,
+    turnUsername: parsed.data.WEBRTC_TURN_USERNAME,
+    turnCredential: parsed.data.WEBRTC_TURN_CREDENTIAL,
+    turnSecret: parsed.data.WEBRTC_TURN_SECRET,
+  },
   corsOrigins: parsed.data.CORS_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean),

@@ -15,6 +15,7 @@ import '../../auth/domain/app_user.dart';
 import '../application/family_providers.dart';
 import '../data/family_repository.dart';
 import '../domain/family_link.dart';
+import '../../communication/presentation/communication_screen.dart';
 
 /// Shared by both roles: an elder invites/manages caregivers here, a caregiver invites/
 /// manages elders here. The underlying API and permission model (Phase 2) are identical.
@@ -210,8 +211,12 @@ class _LinkCardState extends ConsumerState<_LinkCard> {
               )
             else if (link.status == FamilyLinkStatus.pending)
               Text('Waiting for a response...', style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic))
-            else if (link.status == FamilyLinkStatus.accepted)
+            else if (link.status == FamilyLinkStatus.accepted) ...[
+              // Accepted family can call, video call and message each other.
+              ContactActionRow(userId: widget.viewerId == link.elderId ? link.caregiverId : link.elderId, name: name),
+              const SizedBox(height: 12),
               BigOutlinedButton(label: 'Remove', icon: Icons.link_off, onPressed: _isSubmitting ? null : _revoke),
+            ],
           ],
         ),
       ),

@@ -8,6 +8,17 @@ export const processCommandSchema = z.object({
   }),
 });
 
+/** Phase 16: the Alexa-style assistant. sessionId ties follow-up turns ("yes", "aur kal?") together. */
+export const voiceCommandSchema = z.object({
+  body: z
+    .object({
+      transcript: z.string().trim().min(1, 'Transcript is required').max(500),
+      language: z.enum(['en', 'hi']).optional(),
+      sessionId: z.string().uuid().optional(),
+    })
+    .strict(),
+});
+
 export const listInteractionsQuerySchema = z
   .object({
     query: z.object({

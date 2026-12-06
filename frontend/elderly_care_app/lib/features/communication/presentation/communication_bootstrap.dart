@@ -1,0 +1,68 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/router/app_router.dart';
+import '../../auth/application/auth_controller.dart';
+import '../application/call_controller.dart';
+import '../application/communication_providers.dart';
+import '../data/realtime_service.dart';
+
+/// Sits above every screen. While someone is logged in it keeps the live connection open,
+/// and when a call starts ringing (either way) it opens the call screen, wherever the user
+/// is in the app. On logout it hangs up and disconnects.
+class CommunicationBootstrap extends ConsumerStatefulWidget {
+  const CommunicationBootstrap({super.key, required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<CommunicationBootstrap> createState() =>
+      _CommunicationBootstrapState();
+}
+
+class _CommunicationBootstrapState
+    extends ConsumerState<CommunicationBootstrap> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _syncConnection(ref.read(authControllerProvider)),
+    );
+  }
+
+  void _syncConnection(AuthState auth) {
+    final rt = ref.read(realtimeServiceProvider);
+    if (auth is AuthAuthenticated) {
+      rt.connect();
+    } else if (auth is AuthUnauthenticated) {
+      final call = ref.read(callControllerProvider);
+      if (call.inCall) ref.read(callControllerProvider.notifier).hangUp();
+      rt.disconnect();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      final changedUser =
+          prev is AuthAuthenticated &&
+          next is AuthAuthenticated &&
+          prev.user.id != next.user.id;
+      if (changedUser) ref.read(realtimeServiceProvider).disconnect();
+      _syncConnection(next);
+    });
+    final signedIn = ref.watch(authControllerProvider) is AuthAuthenticated;
+    if (signedIn) ref.watch(communicationLiveUpdatesProvider);
+
+    ref.listen<CallState>(callControllerProvider, (prev, next) {
+      final opened =
+          (next.phase == CallPhase.incoming ||
+              next.phase == CallPhase.outgoing) &&
+          !(prev?.inCall ?? false);
+      if (!opened) return;
+      final router = ref.read(appRouterProvider);
+      final here = router.routerDelegate.currentConfiguration.uri.path;
+      if (here != '/connect/call') router.push('/connect/call');
+    });
+    return widget.child;
+  }
+}

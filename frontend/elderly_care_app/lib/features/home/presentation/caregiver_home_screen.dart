@@ -21,6 +21,7 @@ import '../application/caregiver_home_providers.dart';
 import 'caregiver_home_sections.dart';
 import '../../medication_safety/presentation/safety_dashboard_widgets.dart';
 import '../../wearables/presentation/wearable_summary_card.dart';
+import '../../communication/application/communication_providers.dart';
 
 /// The caregiver's home: one calm overview of everything about the people they care for.
 ///
@@ -324,6 +325,21 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
         color: CareColors.warning,
         background: CareColors.warningSoft,
         onTap: hasElder ? () => context.push('/safety/${selected.elderId}', extra: selected.displayName) : toFamily,
+      ),
+      QuickAction(
+        icon: Icons.forum_outlined,
+        label: 'Family Chat',
+        color: CareColors.accentBlue,
+        background: CareColors.accentBlueSoft,
+        badge: ref.watch(unreadMessagesProvider).value?.total,
+        onTap: () => context.push('/connect'),
+      ),
+      QuickAction(
+        icon: Icons.record_voice_over_outlined,
+        label: 'Voice',
+        color: CareColors.primary,
+        background: CareColors.primarySoft,
+        onTap: () => context.push('/voice'),
       ),
     ];
   }

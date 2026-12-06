@@ -96,6 +96,55 @@ abstract class AppStrings {
   String get tapMic;
   List<String> get voiceExamples;
   String get youSaid;
+  String get voiceListening;
+  String get voiceThinking;
+  String get voiceSpeaking;
+  String get voiceIdlePrompt;
+  String get voiceFollowUp;
+  String get voiceStop;
+  String get voiceRepeat;
+  String get voiceYes;
+  String get voiceNo;
+  String get voiceTypeInstead;
+  String get voiceTypeHint;
+  String get voiceSend;
+  String get voiceNewChat;
+  String get voiceMicDenied;
+  String get voiceUnavailable;
+  String get voiceNetworkError;
+  String get voiceTryThese;
+  String get voicePrivacyNote;
+  List<String> get voiceSuggestions;
+
+  // --- Family calls & chat ---
+  String get familyConnect;
+  String get familyConnectSubtitle;
+  String get voiceCall;
+  String get videoCall;
+  String get chat;
+  String get recentCalls;
+  String get noFamilyToContact;
+  String get noCallsYet;
+  String get typeMessage;
+  String get noMessagesYet;
+  String get incomingVoiceCall;
+  String get incomingVideoCall;
+  String get accept;
+  String get decline;
+  String get endCall;
+  String get mute;
+  String get unmute;
+  String get cameraOn;
+  String get cameraOff;
+  String get switchCamera;
+  String get speaker;
+  String get calling;
+  String get connectingCall;
+  String get reconnecting;
+  String get online;
+  String get offline;
+  String get missedCall;
+  String callConfirm(String name, {required bool video});
 
   // --- Today's schedule & medicines ---
   String get todaysSchedule;
@@ -301,6 +350,108 @@ class EnStrings extends AppStrings {
   ];
   @override
   String get youSaid => 'You said';
+  @override
+  String get voiceListening => 'Listening…';
+  @override
+  String get voiceThinking => 'Thinking…';
+  @override
+  String get voiceSpeaking => 'Speaking…';
+  @override
+  String get voiceIdlePrompt => 'Tap the microphone and speak';
+  @override
+  String get voiceFollowUp => 'Waiting for your answer';
+  @override
+  String get voiceStop => 'Stop';
+  @override
+  String get voiceRepeat => 'Repeat';
+  @override
+  String get voiceYes => 'Yes';
+  @override
+  String get voiceNo => 'No';
+  @override
+  String get voiceTypeInstead => 'Type instead';
+  @override
+  String get voiceTypeHint => 'Type what you want to say';
+  @override
+  String get voiceSend => 'Send';
+  @override
+  String get voiceNewChat => 'Start over';
+  @override
+  String get voiceMicDenied => 'Sathi cannot use the microphone. Please allow microphone access in your phone settings, or type instead.';
+  @override
+  String get voiceUnavailable => 'Speech recognition is not available on this device. You can type instead.';
+  @override
+  String get voiceNetworkError => 'Speech recognition needs the internet. Please check your connection and try again.';
+  @override
+  String get voiceTryThese => 'You can say';
+  @override
+  String get voicePrivacyNote => 'The microphone only listens after you tap it. No audio is recorded.';
+  @override
+  List<String> get voiceSuggestions => const [
+    'Did I take my medicine today?',
+    'What medicines do I take?',
+    'How many steps did I walk today?',
+    'Call my daughter',
+    'Open games',
+    'Show my medicine safety',
+  ];
+
+  @override
+  String get familyConnect => 'Family Calls & Chat';
+  @override
+  String get familyConnectSubtitle => 'Call, video call or message your family';
+  @override
+  String get voiceCall => 'Call';
+  @override
+  String get videoCall => 'Video';
+  @override
+  String get chat => 'Chat';
+  @override
+  String get recentCalls => 'Recent calls';
+  @override
+  String get noFamilyToContact => 'No family members yet. Once a family link is accepted, you can call and message each other here.';
+  @override
+  String get noCallsYet => 'No calls yet.';
+  @override
+  String get typeMessage => 'Type a message';
+  @override
+  String get noMessagesYet => 'No messages yet. Say hello!';
+  @override
+  String get incomingVoiceCall => 'Incoming call';
+  @override
+  String get incomingVideoCall => 'Incoming video call';
+  @override
+  String get accept => 'Accept';
+  @override
+  String get decline => 'Decline';
+  @override
+  String get endCall => 'End call';
+  @override
+  String get mute => 'Mute';
+  @override
+  String get unmute => 'Unmute';
+  @override
+  String get cameraOn => 'Camera on';
+  @override
+  String get cameraOff => 'Camera off';
+  @override
+  String get switchCamera => 'Flip';
+  @override
+  String get speaker => 'Speaker';
+  @override
+  String get calling => 'Calling…';
+  @override
+  String get connectingCall => 'Connecting…';
+  @override
+  String get reconnecting => 'Reconnecting…';
+  @override
+  String get online => 'Online';
+  @override
+  String get offline => 'Offline';
+  @override
+  String get missedCall => 'Missed call';
+  @override
+  String callConfirm(String name, {required bool video}) => video ? 'Start a video call with $name?' : 'Call $name?';
 
   @override
   String get todaysSchedule => "Today's Schedule";
@@ -581,6 +732,108 @@ class HiStrings extends AppStrings {
   ];
   @override
   String get youSaid => 'आपने कहा';
+  @override
+  String get voiceListening => 'सुन रहा हूँ…';
+  @override
+  String get voiceThinking => 'सोच रहा हूँ…';
+  @override
+  String get voiceSpeaking => 'बोल रहा हूँ…';
+  @override
+  String get voiceIdlePrompt => 'माइक्रोफ़ोन दबाएँ और बोलें';
+  @override
+  String get voiceFollowUp => 'आपके जवाब का इंतज़ार है';
+  @override
+  String get voiceStop => 'रोकें';
+  @override
+  String get voiceRepeat => 'फिर से सुनें';
+  @override
+  String get voiceYes => 'हाँ';
+  @override
+  String get voiceNo => 'नहीं';
+  @override
+  String get voiceTypeInstead => 'लिखकर पूछें';
+  @override
+  String get voiceTypeHint => 'जो कहना है, यहाँ लिखें';
+  @override
+  String get voiceSend => 'भेजें';
+  @override
+  String get voiceNewChat => 'नई बातचीत';
+  @override
+  String get voiceMicDenied => 'साथी माइक्रोफ़ोन का उपयोग नहीं कर पा रहा। कृपया फ़ोन की सेटिंग में माइक्रोफ़ोन की अनुमति दें, या लिखकर पूछें।';
+  @override
+  String get voiceUnavailable => 'इस डिवाइस पर आवाज़ पहचान उपलब्ध नहीं है। आप लिखकर पूछ सकते हैं।';
+  @override
+  String get voiceNetworkError => 'आवाज़ पहचान के लिए इंटरनेट चाहिए। कृपया कनेक्शन जाँचें और फिर कोशिश करें।';
+  @override
+  String get voiceTryThese => 'आप कह सकते हैं';
+  @override
+  String get voicePrivacyNote => 'माइक्रोफ़ोन तभी सुनता है जब आप उसे दबाते हैं। कोई आवाज़ रिकॉर्ड नहीं होती।';
+  @override
+  List<String> get voiceSuggestions => const [
+    'क्या मैंने आज दवा ली?',
+    'मेरी दवाइयाँ कौन सी हैं?',
+    'आज मैं कितने कदम चला?',
+    'मेरी बेटी को कॉल करो',
+    'गेम खोलो',
+    'दवा सुरक्षा दिखाओ',
+  ];
+
+  @override
+  String get familyConnect => 'परिवार से बात करें';
+  @override
+  String get familyConnectSubtitle => 'परिवार को कॉल, वीडियो कॉल या मैसेज करें';
+  @override
+  String get voiceCall => 'कॉल';
+  @override
+  String get videoCall => 'वीडियो';
+  @override
+  String get chat => 'चैट';
+  @override
+  String get recentCalls => 'हाल की कॉल';
+  @override
+  String get noFamilyToContact => 'अभी कोई परिवार सदस्य नहीं है। परिवार लिंक स्वीकार होने के बाद आप यहाँ एक-दूसरे को कॉल और मैसेज कर सकते हैं।';
+  @override
+  String get noCallsYet => 'अभी कोई कॉल नहीं।';
+  @override
+  String get typeMessage => 'मैसेज लिखें';
+  @override
+  String get noMessagesYet => 'अभी कोई मैसेज नहीं। नमस्ते कहें!';
+  @override
+  String get incomingVoiceCall => 'कॉल आ रही है';
+  @override
+  String get incomingVideoCall => 'वीडियो कॉल आ रही है';
+  @override
+  String get accept => 'उठाएँ';
+  @override
+  String get decline => 'काटें';
+  @override
+  String get endCall => 'कॉल खत्म करें';
+  @override
+  String get mute => 'म्यूट';
+  @override
+  String get unmute => 'अनम्यूट';
+  @override
+  String get cameraOn => 'कैमरा चालू';
+  @override
+  String get cameraOff => 'कैमरा बंद';
+  @override
+  String get switchCamera => 'कैमरा बदलें';
+  @override
+  String get speaker => 'स्पीकर';
+  @override
+  String get calling => 'कॉल लग रही है…';
+  @override
+  String get connectingCall => 'जुड़ रहा है…';
+  @override
+  String get reconnecting => 'फिर से जुड़ रहा है…';
+  @override
+  String get online => 'ऑनलाइन';
+  @override
+  String get offline => 'ऑफ़लाइन';
+  @override
+  String get missedCall => 'मिस्ड कॉल';
+  @override
+  String callConfirm(String name, {required bool video}) => video ? '$name को वीडियो कॉल करें?' : '$name को कॉल करें?';
 
   @override
   String get todaysSchedule => 'आज का शेड्यूल';

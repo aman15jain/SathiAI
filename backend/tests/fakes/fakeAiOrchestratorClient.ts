@@ -23,8 +23,11 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
   }
 
   lastGeneralQuery: string | null = null;
+  /** Phase 16: simulate the AI service being down. */
+  failGeneralQuestion = false;
 
   async askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
+    if (this.failGeneralQuestion) throw AppError.serviceUnavailable('AI service unavailable');
     this.lastElderId = elderId;
     this.lastGeneralQuery = query;
     this.lastLanguage = language;

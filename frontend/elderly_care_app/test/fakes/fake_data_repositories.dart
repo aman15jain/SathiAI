@@ -148,8 +148,10 @@ class FakeMedicinesRepository extends MedicinesRepository {
 class FakeFamilyRepository extends FamilyRepository {
   FakeFamilyRepository() : super(Dio());
 
+  List<FamilyLink> linksToReturn = [];
+
   @override
-  Future<List<FamilyLink>> listLinks() async => [];
+  Future<List<FamilyLink>> listLinks() async => linksToReturn;
 }
 
 class FakeGamesRepository extends GamesRepository {

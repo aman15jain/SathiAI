@@ -62,6 +62,7 @@ enum AuditAction {
   CARE_PROVIDER_ADDED
   CARE_PROVIDER_UPDATED
   CARE_PROVIDER_REMOVED
+  VOICE_ACTION_CONFIRMED
 }
 
 /// The lifecycle of one scheduled dose. Every transition is deterministic backend
@@ -78,6 +79,8 @@ enum NotificationType {
   MISSED_DOSE
   EMERGENCY_SOS
   MEDICATION_SAFETY
+  /// Phase 16: an in-app family call that nobody answered.
+  MISSED_CALL
 }
 
 /// Phase 13 (medication safety). What a deterministic safety rule found — never an LLM
@@ -186,6 +189,14 @@ enum VoiceIntentType {
   EMERGENCY_SOS
   SIDE_EFFECT_REPORT
   HEALTH_STATUS
+  /// Phase 16 (voice automation): the deterministic command router's categories.
+  DOSE_ACTION
+  REMINDER_MANAGEMENT
+  NAVIGATION
+  GAME_CONTROL
+  PROFILE_SETTINGS
+  COMMUNICATION
+  CONVERSATION_CONTROL
   UNKNOWN
 }
 
@@ -264,6 +275,11 @@ model User {
 
   careProviders      CareProvider[] @relation("ElderCareProviders")
   addedCareProviders CareProvider[] @relation("CareProviderAddedBy")
+
+  sentMessages     DirectMessage[] @relation("MessagesSent")
+  receivedMessages DirectMessage[] @relation("MessagesReceived")
+  outgoingCalls    CallSession[]   @relation("CallsMade")
+  incomingCalls    CallSession[]   @relation("CallsReceived")
 
   @@map("users")
 }
@@ -795,4 +811,58 @@ model CareProvider {
 
   @@index([elderId, serviceType])
   @@map("care_providers")
+}
+
+/// Phase 16 (family communication). Audio or video. Calls are peer-to-peer WebRTC; the
+/// server only relays signalling and keeps this metadata. Nothing is ever recorded.
+enum CallMedia {
+  AUDIO
+  VIDEO
+}
+
+enum CallStatus {
+  RINGING
+  ONGOING
+  ENDED
+  MISSED
+  REJECTED
+  CANCELLED
+  FAILED
+}
+
+/// One text message between an elder and a caregiver with an ACCEPTED family link (checked on
+/// every send and read — a revoked link immediately stops both).
+model DirectMessage {
+  id          String    @id @default(uuid()) @db.Uuid
+  senderId    String    @map("sender_id") @db.Uuid
+  sender      User      @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String    @map("recipient_id") @db.Uuid
+  recipient   User      @relation("MessagesReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  body        String
+  deliveredAt DateTime? @map("delivered_at")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, readAt])
+  @@map("direct_messages")
+}
+
+/// Metadata of one in-app call (who, when, how it ended). No audio or video is stored.
+model CallSession {
+  id         String     @id @default(uuid()) @db.Uuid
+  callerId   String     @map("caller_id") @db.Uuid
+  caller     User       @relation("CallsMade", fields: [callerId], references: [id], onDelete: Cascade)
+  calleeId   String     @map("callee_id") @db.Uuid
+  callee     User       @relation("CallsReceived", fields: [calleeId], references: [id], onDelete: Cascade)
+  media      CallMedia
+  status     CallStatus @default(RINGING)
+  endReason  String?    @map("end_reason")
+  answeredAt DateTime?  @map("answered_at")
+  endedAt    DateTime?  @map("ended_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@index([callerId, createdAt])
+  @@index([calleeId, createdAt])
+  @@map("call_sessions")
 }
