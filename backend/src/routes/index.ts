@@ -69,6 +69,9 @@ import { MedicationSafetyController } from '../modules/medicationSafety/medicati
 import { medicationSafetyRoutes } from '../modules/medicationSafety/medicationSafety.routes';
 import { MedicationSafetyService } from '../modules/medicationSafety/medicationSafety.service';
 import type { MedicationSafetyRepository } from '../modules/medicationSafety/medicationSafety.types';
+import { HealthTrackerController } from '../modules/healthTracker/healthTracker.controller';
+import { healthTrackerRoutes } from '../modules/healthTracker/healthTracker.routes';
+import { HealthTrackerService } from '../modules/healthTracker/healthTracker.service';
 import { WearablesController } from '../modules/wearables/wearables.controller';
 import { wearablesRoutes } from '../modules/wearables/wearables.routes';
 import { WearablesService } from '../modules/wearables/wearables.service';
@@ -77,6 +80,8 @@ import { CareProvidersController } from '../modules/careProviders/careProviders.
 import { careProvidersRoutes } from '../modules/careProviders/careProviders.routes';
 import { CareProvidersService } from '../modules/careProviders/careProviders.service';
 import type { CareProvidersRepository } from '../modules/careProviders/careProviders.types';
+import { AttachmentSigner } from '../modules/communication/communication.attachments';
+import { buildCardSources } from '../modules/communication/communication.cards';
 import { CommunicationController } from '../modules/communication/communication.controller';
 import { communicationRoutes } from '../modules/communication/communication.routes';
 import { CommunicationService } from '../modules/communication/communication.service';
@@ -130,12 +135,43 @@ export interface AppDeps extends HealthDeps {
 
 const NO_ICE: IceConfig = { stunUrls: '', turnUrls: '', turnUsername: '', turnCredential: '', turnSecret: '' };
 
+/** What buildCommunicationService needs from AppDeps. */
+export type CommunicationServiceDeps = Pick<
+  AppDeps,
+  | 'communicationRepository'
+  | 'usersRepository'
+  | 'familyRepository'
+  | 'notificationsRepository'
+  | 'doseRepository'
+  | 'medicinesRepository'
+  | 'medicationSafetyRepository'
+  | 'wearablesRepository'
+  | 'wearableDemoMode'
+  | 'auditLogger'
+  | 'jwt'
+>;
+
 /** The one place the communication service is created from AppDeps. */
-export function buildCommunicationService(deps: Pick<AppDeps, 'communicationRepository' | 'familyRepository' | 'notificationsRepository'>): CommunicationService {
+export function buildCommunicationService(deps: CommunicationServiceDeps): CommunicationService {
+  const wearables = new WearablesService({
+    repo: deps.wearablesRepository,
+    family: new FamilyService(deps.familyRepository, deps.auditLogger),
+    audit: deps.auditLogger,
+    demoMode: deps.wearableDemoMode,
+  });
   return new CommunicationService({
     repo: deps.communicationRepository,
     family: deps.familyRepository,
     notifications: new NotificationsService(deps.notificationsRepository),
+    signer: new AttachmentSigner(deps.jwt.accessSecret),
+    photos: deps.usersRepository,
+    cards: buildCardSources({
+      doses: deps.doseRepository,
+      medicines: deps.medicinesRepository,
+      safety: deps.medicationSafetyRepository,
+      wearablesRepo: deps.wearablesRepository,
+      wearables,
+    }),
   });
 }
 
@@ -149,6 +185,12 @@ export function buildRoutes(deps: AppDeps): Router {
   const usersService = new UsersService(deps.usersRepository, deps.auditLogger);
   const familyService = new FamilyService(deps.familyRepository, deps.auditLogger);
   const notificationsService = new NotificationsService(deps.notificationsRepository);
+  const wearablesService = new WearablesService({
+    repo: deps.wearablesRepository,
+    family: familyService,
+    audit: deps.auditLogger,
+    demoMode: deps.wearableDemoMode,
+  });
   const medicationSafetyService = new MedicationSafetyService({
     repo: deps.medicationSafetyRepository,
     medicines: deps.medicinesRepository,
@@ -159,12 +201,7 @@ export function buildRoutes(deps: AppDeps): Router {
     audit: deps.auditLogger,
     reference: deps.clinicalReference,
     knowledge: sideEffectKnowledgeFrom(deps.aiOrchestratorClient),
-  });
-  const wearablesService = new WearablesService({
-    repo: deps.wearablesRepository,
-    family: familyService,
-    audit: deps.auditLogger,
-    demoMode: deps.wearableDemoMode,
+    wearables: wearablesService,
   });
   const doseGenerator = new DoseGenerationService(deps.doseRepository, deps.reminderConfig.generationDaysAhead);
   const medicinesService = new MedicinesService(
@@ -227,6 +264,7 @@ export function buildRoutes(deps: AppDeps): Router {
     deps.doseRepository,
     activityService,
     deps.emergencyRepository,
+    medicationSafetyService,
   );
   const caregiverDashboardService = new CaregiverDashboardService(familyService, internalContextService);
 
@@ -254,13 +292,22 @@ export function buildRoutes(deps: AppDeps): Router {
     '/api/communication',
     communicationRoutes(new CommunicationController(communicationService, deps.iceConfig ?? NO_ICE), deps.jwt.accessSecret),
   );
-  router.use('/api/ai', aiRoutes(new AiController(aiService, familyService), deps.jwt.accessSecret));
+  router.use('/api/ai', aiRoutes(new AiController(aiService, familyService, medicationSafetyService), deps.jwt.accessSecret));
   router.use('/internal', internalRoutes(new InternalController(internalContextService), deps.internalApiKey));
   router.use(
     '/api/medication-safety',
     medicationSafetyRoutes(new MedicationSafetyController(medicationSafetyService, aiService, familyService), deps.jwt.accessSecret),
   );
   router.use('/api/wearables', wearablesRoutes(new WearablesController(wearablesService), deps.jwt.accessSecret, deps.wearableDemoMode));
+  const healthTrackerService = new HealthTrackerService({
+    repo: deps.wearablesRepository,
+    family: familyService,
+    audit: deps.auditLogger,
+    people: { profile: (userId) => deps.usersRepository.getFullProfile(userId) },
+    birthDates: { dateOfBirth: async (elderId) => (await deps.medicationSafetyRepository.getHealthProfile(elderId))?.dateOfBirth ?? null },
+    demoMode: deps.wearableDemoMode,
+  });
+  router.use('/api/health-tracker', healthTrackerRoutes(new HealthTrackerController(healthTrackerService), deps.jwt.accessSecret));
   router.use(
     '/api/care-providers',
     careProvidersRoutes(

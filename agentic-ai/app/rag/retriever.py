@@ -64,6 +64,7 @@ class MedicineKnowledgeRetriever:
         store_factory: Callable[[], KnowledgeVectorStore],
         chat_model: BaseChatModel | None = None,
         entries: list[dict] | None = None,
+        topics: list[Document] | None = None,
     ):
         self._name_lookup = name_lookup
         self._store_factory = store_factory
@@ -74,7 +75,9 @@ class MedicineKnowledgeRetriever:
         self._last_init_failed = False
         entries = entries if entries is not None else [{"name": name} for name in dict.fromkeys(name_lookup.values())]
         self.catalog = MedicineCatalog(entries)
-        self.lexical = LexicalIndex(split_documents(entries_to_documents(entries), _ID_MODEL))
+        self.lexical = LexicalIndex(split_documents(entries_to_documents(entries) + list(topics or []), _ID_MODEL))
+        #: topic id -> title, for reference questions that are not about one medicine.
+        self.topics: dict[str, str] = {d.metadata["medicine_id"]: d.metadata["medicine_name"] for d in topics or []}
 
     @property
     def chat_model(self) -> BaseChatModel | None:

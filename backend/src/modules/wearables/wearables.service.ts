@@ -10,6 +10,25 @@ import { computeHealthSummary, type HealthSummary } from './healthSummary';
 import type { HealthDataOrigin, HealthRecordInput, WearableConnectionRecord, WearablePlatform, WearablesRepository } from './wearables.types';
 
 export const DEMO_LABEL = 'DEMO DATA – NOT REAL HEALTH READINGS';
+
+type SnapshotReading = { value: number; unit: string; measuredAt: string } | null;
+
+export interface WearableSnapshot {
+  available: boolean;
+  origin: HealthDataOrigin;
+  demoLabel: string | null;
+  sharedWithCaregivers: boolean;
+  lastSyncAt: string | null;
+  latest: {
+    heartRate: SnapshotReading;
+    restingHeartRate: SnapshotReading;
+    bloodOxygen: SnapshotReading;
+    bloodPressureSystolic: SnapshotReading;
+    bloodPressureDiastolic: SnapshotReading;
+    bloodGlucose: SnapshotReading;
+  };
+  lastSleep: { totalMinutes: number; end: string } | null;
+}
 const MAX_FUTURE_SKEW_MS = 5 * 60_000;
 
 /** One record as the app sends it after reading Health Connect / Apple Health. */
@@ -191,6 +210,38 @@ export class WearablesService {
     const { connections } = await this.status(elderId);
     const lastSyncAt = connections.map((c) => c.lastSyncAt).filter((x): x is string => !!x).sort().pop() ?? null;
     return { ...summary, demoMode: this.deps.demoMode, demoLabel: this.deps.demoMode ? DEMO_LABEL : null, connections, lastSyncAt };
+  }
+
+  /**
+   * Compact recent readings for the medication assistant's context (the elder's own question) and,
+   * only when the elder chose to share wearable data, for caregiver side-effect briefs. Demo readings
+   * are always labelled as demo; nothing is estimated when a metric is missing.
+   */
+  async contextSnapshot(elderId: string): Promise<WearableSnapshot> {
+    const [summary, settings] = await Promise.all([this.summary(elderId, 2), this.deps.repo.getSettings(elderId)]);
+    const pick = (type: HealthMetricType) => {
+      const r = summary.latest[type];
+      return r ? { value: r.value, unit: r.unit, measuredAt: r.measuredAt } : null;
+    };
+    const latest = {
+      heartRate: pick('HEART_RATE'),
+      restingHeartRate: pick('RESTING_HEART_RATE'),
+      bloodOxygen: pick('BLOOD_OXYGEN'),
+      bloodPressureSystolic: pick('BLOOD_PRESSURE_SYSTOLIC'),
+      bloodPressureDiastolic: pick('BLOOD_PRESSURE_DIASTOLIC'),
+      bloodGlucose: pick('BLOOD_GLUCOSE'),
+    };
+    const lastSleep = summary.lastSleep ? { totalMinutes: summary.lastSleep.totalMinutes, end: summary.lastSleep.end } : null;
+    const available = Object.values(latest).some((v) => v !== null) || lastSleep !== null;
+    return {
+      available,
+      origin: this.origin,
+      demoLabel: summary.demoLabel,
+      sharedWithCaregivers: settings?.shareWithCaregivers ?? false,
+      lastSyncAt: summary.lastSyncAt,
+      latest,
+      lastSleep,
+    };
   }
 
   async history(elderId: string, metric: HealthMetricType, days: number) {

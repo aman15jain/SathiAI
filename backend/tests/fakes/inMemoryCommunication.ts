@@ -1,16 +1,61 @@
 import { randomUUID } from 'node:crypto';
-import type { CallRecord, CommunicationRepository, MessageRecord } from '../../src/modules/communication/communication.types';
+import type { AttachmentRecord, CallRecord, CommunicationRepository, MessageRecord, NewMessage } from '../../src/modules/communication/communication.types';
 
 export class InMemoryCommunicationRepository implements CommunicationRepository {
   messages: MessageRecord[] = [];
+  /** Attachment bytes by attachment id. */
+  attachmentData = new Map<string, Buffer>();
   calls = new Map<string, CallRecord>();
   /** Lets tests order messages/calls deterministically. */
   clock = () => new Date();
 
-  async createMessage(input: { senderId: string; recipientId: string; body: string; deliveredAt?: Date | null }): Promise<MessageRecord> {
-    const m: MessageRecord = { id: randomUUID(), senderId: input.senderId, recipientId: input.recipientId, body: input.body, deliveredAt: input.deliveredAt ?? null, readAt: null, createdAt: this.clock() };
+  async createMessage(input: NewMessage): Promise<MessageRecord> {
+    const id = randomUUID();
+    const createdAt = this.clock();
+    const a = input.attachment;
+    let attachment: MessageRecord['attachment'] = null;
+    if (a) {
+      attachment = { id: randomUUID(), messageId: id, mimeType: a.mimeType, fileName: a.fileName, sizeBytes: a.sizeBytes, durationMs: a.durationMs, createdAt };
+      this.attachmentData.set(attachment.id, Buffer.from(a.data));
+    }
+    const m: MessageRecord = {
+      id,
+      senderId: input.senderId,
+      recipientId: input.recipientId,
+      body: input.body,
+      kind: input.kind ?? 'TEXT',
+      cardType: input.cardType ?? null,
+      cardRefId: input.cardRefId ?? null,
+      deliveredAt: input.deliveredAt ?? null,
+      readAt: null,
+      createdAt,
+      attachment,
+    };
     this.messages.push(m);
     return m;
+  }
+
+  async findMessage(id: string): Promise<MessageRecord | null> {
+    return this.messages.find((m) => m.id === id) ?? null;
+  }
+
+  async findAttachment(id: string): Promise<AttachmentRecord | null> {
+    const m = this.messages.find((x) => x.attachment?.id === id);
+    const data = this.attachmentData.get(id);
+    if (!m?.attachment || !data) return null;
+    return { ...m.attachment, data, senderId: m.senderId, recipientId: m.recipientId };
+  }
+
+  async searchMessages(userId: string, peerIds: string[], query: string, limit: number): Promise<MessageRecord[]> {
+    const q = query.toLowerCase();
+    return this.messages
+      .filter((m) => {
+        const peer = m.senderId === userId ? m.recipientId : m.recipientId === userId ? m.senderId : null;
+        if (!peer || !peerIds.includes(peer)) return false;
+        return m.body.toLowerCase().includes(q) || (m.attachment?.fileName.toLowerCase().includes(q) ?? false);
+      })
+      .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())
+      .slice(0, limit);
   }
 
   async listMessages(a: string, b: string, options: { before?: Date; limit: number }): Promise<MessageRecord[]> {

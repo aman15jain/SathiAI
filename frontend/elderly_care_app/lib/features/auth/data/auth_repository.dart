@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,6 +60,41 @@ class AuthRepository {
       '/api/users/me',
       data: {'fullName': ?fullName, 'phone': ?phone, 'preferredLanguage': ?preferredLanguage},
     );
+    return AppUser.fromJson(res.data!);
+  }
+
+  /// The signed-in user's own photo bytes, or null when they have none (404).
+  Future<Uint8List?> fetchProfilePhoto() async {
+    try {
+      final res = await _apiDio.get<List<int>>('/api/users/me/photo', options: Options(responseType: ResponseType.bytes));
+      final data = res.data;
+      return data == null || data.isEmpty ? null : Uint8List.fromList(data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Uploads (or replaces) the profile photo as raw image bytes. Returns the saved profile, whose
+  /// `photoUpdatedAt` tells every screen to show the new photo.
+  Future<AppUser> uploadProfilePhoto(Uint8List bytes, {required String contentType}) async {
+    final res = await _apiDio.put<Map<String, dynamic>>(
+      '/api/users/me/photo',
+      data: Stream.fromIterable([bytes]),
+      options: Options(
+        contentType: contentType,
+        headers: {Headers.contentLengthHeader: bytes.length},
+        // A photo on a slow mobile connection needs longer than an ordinary JSON call.
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    return AppUser.fromJson(res.data!);
+  }
+
+  /// Removes the profile photo. Returns the saved profile.
+  Future<AppUser> deleteProfilePhoto() async {
+    final res = await _apiDio.delete<Map<String, dynamic>>('/api/users/me/photo');
     return AppUser.fromJson(res.data!);
   }
 

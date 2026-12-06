@@ -1,6 +1,6 @@
 import { AppError } from '../../src/common/errors/AppError';
 import type { AiAnswer, AiOrchestratorClient, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
-import type { KnowledgeSideEffectMatch } from '../../src/modules/medicationSafety/medicationSafety.types';
+import type { KnowledgeInteractionMention, KnowledgeSideEffectMatch } from '../../src/modules/medicationSafety/medicationSafety.types';
 
 /** Records what Node sent it and returns a settable canned answer — Python is never called in tests. */
 export class FakeAiOrchestratorClient implements AiOrchestratorClient {
@@ -70,5 +70,15 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
     this.sideEffectLookups += 1;
     if (this.unavailable) throw AppError.serviceUnavailable('unavailable');
     return this.sideEffectMatchesToReturn;
+  }
+
+  // --- Phase 17 ---
+  interactionMentionsToReturn: KnowledgeInteractionMention[] = [];
+  interactionLookups = 0;
+
+  async findInteractionMentions(): Promise<KnowledgeInteractionMention[]> {
+    this.interactionLookups += 1;
+    if (this.unavailable) throw AppError.serviceUnavailable('unavailable');
+    return this.interactionMentionsToReturn;
   }
 }

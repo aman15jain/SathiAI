@@ -108,8 +108,8 @@ export class MedicationSafetyController {
 
   reportSideEffect: RequestHandler = async (req, res, next) => {
     try {
-      const { description, channel } = req.body as { description: string; channel: 'VOICE' | 'TEXT' };
-      const result = await this.service.reportSideEffect(req.auth!.userId, description, channel);
+      const { description, channel, language } = req.body as { description: string; channel: 'VOICE' | 'TEXT'; language?: string };
+      const result = await this.service.reportSideEffect(req.auth!.userId, description, channel, language);
       res.status(201).json({ success: true, ...result });
     } catch (e) {
       next(e);

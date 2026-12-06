@@ -1,4 +1,4 @@
-import type { KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
+import type { KnowledgeInteractionMention, KnowledgeMedicineRef, KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
 
 /** The AI response contract (spec section 26) — shared by voice (Phase 7, deterministic) and this
  *  module (Phase 8, agent-produced). `action` is always null here: Phase 8's agents are read-only
@@ -32,6 +32,12 @@ export interface InformationCitation {
   page: string | null;
   section: string | null;
   verificationStatus: 'verified' | 'unverified';
+  /** Provenance (e.g. "United States" for FDA labels, which are not Indian prescribing approval). */
+  jurisdiction?: string | null;
+  publicationDate?: string | null;
+  version?: string | null;
+  url?: string | null;
+  notice?: string | null;
 }
 
 export interface InformationSection {
@@ -71,4 +77,6 @@ export interface AiOrchestratorClient {
     medicines: (MedicineDescriptor & { id: string })[],
     symptoms: { id: string; label: string; synonyms: string[] }[],
   ): Promise<KnowledgeSideEffectMatch[]>;
+  /** Phase 17: label-documented interaction mentions between the given medicines (no LLM). */
+  findInteractionMentions(elderId: string, medicines: KnowledgeMedicineRef[]): Promise<KnowledgeInteractionMention[]>;
 }

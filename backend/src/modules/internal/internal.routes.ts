@@ -9,6 +9,7 @@ export function internalRoutes(controller: InternalController, internalApiKey: s
 
   router.get('/elders/:elderId/medicine-context', controller.medicineContext);
   router.get('/elders/:elderId/caregiver-insight-context', controller.caregiverInsightContext);
+  router.get('/elders/:elderId/medication-safety-context', controller.medicationSafetyContext);
 
   return router;
 }

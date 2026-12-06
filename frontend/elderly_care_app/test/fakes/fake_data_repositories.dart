@@ -130,6 +130,12 @@ class FakeMedicinesRepository extends MedicinesRepository {
   @override
   Future<void> markTaken(String doseId) async => takenDoseIds.add(doseId);
 
+  /// Dose ids marked skipped, in order.
+  final List<String> skippedDoseIds = [];
+
+  @override
+  Future<void> markSkipped(String doseId) async => skippedDoseIds.add(doseId);
+
   AdherenceSummary adherenceToReturn = const AdherenceSummary(from: '2026-01-01', to: '2026-01-30', scheduled: 0, reminded: 0, taken: 0, skipped: 0, missed: 0, totalDue: 0);
 
   /// elderId of the most recent caregiver-scoped medicines/adherence request.

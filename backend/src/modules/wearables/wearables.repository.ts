@@ -98,6 +98,27 @@ export class PrismaWearablesRepository implements WearablesRepository {
     });
   }
 
+  listManualRecords(elderId: string, from: Date, to: Date, metricTypes?: string[]): Promise<HealthRecordRow[]> {
+    return this.prisma.healthRecord.findMany({
+      where: { elderId, origin: 'REAL', platform: 'MANUAL', startTime: { gte: from, lte: to }, ...(metricTypes?.length ? { metricType: { in: metricTypes } } : {}) },
+      orderBy: { startTime: 'asc' },
+      take: 20_000,
+    });
+  }
+
+  findManualEntry(elderId: string, entryId: string): Promise<HealthRecordRow[]> {
+    return this.prisma.healthRecord.findMany({ where: { elderId, origin: 'REAL', platform: 'MANUAL', externalId: entryId } });
+  }
+
+  updateManualRecord(id: string, data: { value: number; startTime: Date; endTime: Date; metadata: Prisma.InputJsonValue; syncedAt: Date }): Promise<HealthRecordRow> {
+    return this.prisma.healthRecord.update({ where: { id }, data });
+  }
+
+  async deleteManualEntry(elderId: string, entryId: string): Promise<number> {
+    const res = await this.prisma.healthRecord.deleteMany({ where: { elderId, origin: 'REAL', platform: 'MANUAL', externalId: entryId } });
+    return res.count;
+  }
+
   async deleteDemoRecords(elderId: string): Promise<number> {
     const res = await this.prisma.healthRecord.deleteMany({ where: { elderId, origin: 'DEMO' } });
     return res.count;

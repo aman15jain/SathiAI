@@ -1,13 +1,14 @@
 from app.agents.caregiver_insight_agent import CaregiverInsightAgent
 from app.agents.general_question_agent import GeneralQuestionAgent
 from app.agents.medicine_agent import MedicineAgent
-from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_side_effect_mentions
+from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_label_interactions, find_side_effect_mentions
 from langchain_core.language_models import BaseChatModel
 
 from app.llm.provider import LlmProvider
 from app.rag.retriever import MedicineKnowledgeRetriever
 from app.schemas.agents import AgentRequest, AgentResponse, MedicineInformation
 from app.tools.caregiver_insight_tool import CaregiverInsightContextTool
+from app.tools.medication_context_tool import MedicationSafetyContextTool
 from app.tools.medicine_tool import MedicineContextTool
 from app.tools.node_client import NodeApiClient
 
@@ -25,7 +26,7 @@ class Orchestrator:
         chat_model: BaseChatModel | None = None,
     ):
         self._retriever = retriever
-        self._medicine_agent = MedicineAgent(MedicineContextTool(node_client), llm, retriever)
+        self._medicine_agent = MedicineAgent(MedicineContextTool(node_client), llm, retriever, MedicationSafetyContextTool(node_client))
         self._general_question_agent = GeneralQuestionAgent(chat_model)
         self._caregiver_insight_agent = CaregiverInsightAgent(CaregiverInsightContextTool(node_client), llm)
 
@@ -45,4 +46,8 @@ class Orchestrator:
         if request.mode == "side_effect_lookup":
             matches = find_side_effect_mentions(self._retriever.catalog, request.medicines, request.symptoms)
             return AgentResponse(response="", language=request.language, side_effect_matches=matches)
+        if request.mode == "interaction_lookup":
+            # Deterministic label-text lookup between the elder's own medicines; no vector search or model.
+            mentions = find_label_interactions(self._retriever.catalog, request.medicines)
+            return AgentResponse(response="", language=request.language, interaction_mentions=mentions)
         return await self._caregiver_insight_agent.summarize(request.elder_id, request.language)

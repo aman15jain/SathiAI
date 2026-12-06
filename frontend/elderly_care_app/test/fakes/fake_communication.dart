@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:elderly_care_app/features/communication/data/call_media_engine.dart';
+import 'package:elderly_care_app/features/communication/data/chat_media.dart';
 import 'package:elderly_care_app/features/communication/data/communication_repository.dart';
 import 'package:elderly_care_app/features/communication/data/realtime_service.dart';
 import 'package:elderly_care_app/features/communication/domain/communication_models.dart';
@@ -68,8 +69,94 @@ class FakeCommunicationRepository extends CommunicationRepository {
     return UnreadCounts(total: byUser.values.fold(0, (a, b) => a + b), byUser: byUser);
   }
 
+  final List<({String userId, DateTime? before, int limit})> pageRequests = [];
+
+  /// Oldest first, like the server; [before]/[limit] page backwards through history.
   @override
-  Future<List<ChatMessage>> messages(String userId) async => [...(messagesByUser[userId] ?? const [])];
+  Future<List<ChatMessage>> messages(String userId, {DateTime? before, int limit = 50}) async {
+    pageRequests.add((userId: userId, before: before, limit: limit));
+    final all = [...(messagesByUser[userId] ?? const <ChatMessage>[])]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final older = before == null ? all : all.where((m) => m.createdAt.isBefore(before)).toList();
+    return older.length <= limit ? older : older.sublist(older.length - limit);
+  }
+
+  final List<({String to, MessageKind kind, int bytes, String? fileName, int? durationMs, String? caption})> attachmentsSent = [];
+
+  /// Set to make the next upload fail the way the server refuses a file.
+  Object? attachmentError;
+
+  @override
+  Future<ChatMessage> sendAttachment({
+    required String recipientId,
+    required MessageKind kind,
+    required Uint8List bytes,
+    String? fileName,
+    int? durationMs,
+    String? caption,
+  }) async {
+    if (attachmentError != null) throw attachmentError!;
+    attachmentsSent.add((to: recipientId, kind: kind, bytes: bytes.length, fileName: fileName, durationMs: durationMs, caption: caption));
+    final id = 'att-${attachmentsSent.length}';
+    return ChatMessage(
+      id: 'msg-$id',
+      senderId: 'u1',
+      recipientId: recipientId,
+      body: caption ?? '',
+      createdAt: DateTime.now(),
+      deliveredAt: DateTime.now(),
+      kind: kind,
+      attachment: MessageAttachment(
+        id: id,
+        mimeType: switch (kind) {
+          MessageKind.image => 'image/png',
+          MessageKind.voice => 'audio/mp4',
+          MessageKind.video => 'video/mp4',
+          _ => 'application/pdf',
+        },
+        fileName: fileName ?? 'file',
+        sizeBytes: bytes.length,
+        durationMs: durationMs,
+        url: '/api/communication/attachments/$id/content?u=u1&exp=1&sig=x',
+      ),
+    );
+  }
+
+  CardOptions cardOptionsToReturn = const CardOptions();
+  final Map<String, ResolvedCard> cards = {};
+  final List<({String to, CardType type, String? refId})> cardsSent = [];
+
+  @override
+  Future<CardOptions> cardOptions(String userId) async => cardOptionsToReturn;
+
+  @override
+  Future<ResolvedCard> card(String messageId) async => cards[messageId] ?? const ResolvedCard(type: CardType.medicationReminder, unavailable: CardUnavailable.notFound);
+
+  @override
+  Future<ChatMessage> sendCard({required String recipientId, required CardType type, String? refId}) async {
+    cardsSent.add((to: recipientId, type: type, refId: refId));
+    final id = 'card-${cardsSent.length}';
+    return ChatMessage(
+      id: id,
+      senderId: 'u1',
+      recipientId: recipientId,
+      body: 'card',
+      createdAt: DateTime.now(),
+      kind: MessageKind.card,
+      card: MessageCardRef(type: type, refId: refId ?? recipientId),
+    );
+  }
+
+  SearchResults searchToReturn = const SearchResults();
+  final List<String> searches = [];
+
+  @override
+  Future<SearchResults> search(String query) async {
+    searches.add(query);
+    return searchToReturn;
+  }
+
+  @override
+  Future<Uint8List?> contactPhoto(String userId) async => null;
 
   @override
   Future<ChatMessage> send(String recipientId, String body) async {
@@ -187,4 +274,58 @@ class FakeCallMediaEngines {
     created.add(e);
     return e;
   }
+}
+
+/// Returns scripted picks instead of opening the system pickers.
+class FakeChatMediaPicker extends ChatMediaPicker {
+  PickedMedia? photo;
+  PickedMedia? video;
+  PickedMedia? file;
+  bool camera = false;
+
+  @override
+  bool get supportsCamera => camera;
+
+  @override
+  Future<PickedMedia?> pickPhoto({bool camera = false}) async => photo;
+
+  @override
+  Future<PickedMedia?> pickVideo({bool camera = false}) async => video;
+
+  @override
+  Future<PickedMedia?> pickFile() async => file;
+}
+
+/// Pretends to record: [start] succeeds unless [denied]; [stop] returns [result].
+class FakeVoiceNoteRecorder extends VoiceNoteRecorder {
+  bool denied = false;
+  bool recording = false;
+  int cancels = 0;
+  RecordedVoice? result = RecordedVoice(
+    bytes: Uint8List.fromList([0, 0, 0, 0x18, ...'ftypM4A '.codeUnits, ...List.filled(32, 0)]),
+    fileName: 'voice.m4a',
+    duration: const Duration(seconds: 3),
+  );
+
+  @override
+  Future<bool> start() async {
+    if (denied) return false;
+    recording = true;
+    return true;
+  }
+
+  @override
+  Future<RecordedVoice?> stop() async {
+    recording = false;
+    return result;
+  }
+
+  @override
+  Future<void> cancel() async {
+    recording = false;
+    cancels++;
+  }
+
+  @override
+  Future<void> dispose() async {}
 }

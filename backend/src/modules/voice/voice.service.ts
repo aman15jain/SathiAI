@@ -45,7 +45,7 @@ export class VoiceService {
     const emergency = detectEmergency(transcript);
     if (emergency.isEmergency) {
       // Escalate first; recording the report (which alerts caregivers) never blocks the reply.
-      await this.recordSideEffect(elderId, transcript);
+      await this.recordSideEffect(elderId, transcript, language);
       await this.repo.createInteraction({ elderId, transcript, language, intentType: 'EMERGENCY_SOS' });
       // TRIGGER_SOS only opens the SOS confirm screen — a person still confirms the real SOS.
       return { type: 'action', response: EMERGENCY_INSTRUCTIONS, language, action: { type: 'TRIGGER_SOS' } };
@@ -55,7 +55,7 @@ export class VoiceService {
     const responses = getResponses(language);
 
     if (intent === 'SIDE_EFFECT_REPORT' && this.sideEffects) {
-      const result = await this.recordSideEffect(elderId, transcript);
+      const result = await this.recordSideEffect(elderId, transcript, language);
       await this.repo.createInteraction({ elderId, transcript, language, intentType: 'SIDE_EFFECT_REPORT' });
       return { type: 'information', response: result?.message ?? responses.sideEffectRecordFailed(), language, action: null };
     }
@@ -102,10 +102,10 @@ export class VoiceService {
     }
   }
 
-  private async recordSideEffect(elderId: string, transcript: string) {
+  private async recordSideEffect(elderId: string, transcript: string, language?: string) {
     if (!this.sideEffects) return null;
     try {
-      return await this.sideEffects.reportSideEffect(elderId, transcript, 'VOICE');
+      return await this.sideEffects.reportSideEffect(elderId, transcript, 'VOICE', language);
     } catch (err) {
       logger.error({ err }, 'recording a voice side-effect report failed');
       return null;

@@ -40,6 +40,8 @@ export const sideEffectReportSchema = z.object({
   body: z.object({
     description: z.string().trim().min(2, 'Please describe how you feel').max(1000),
     channel: z.enum(['VOICE', 'TEXT']).default('TEXT'),
+    /** Language of the elder's reply: English, Hindi (Devanagari) or Hinglish. */
+    language: z.enum(['en', 'hi', 'hinglish']).optional(),
   }),
 });
 

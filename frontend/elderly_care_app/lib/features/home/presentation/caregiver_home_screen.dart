@@ -341,6 +341,13 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
         background: CareColors.primarySoft,
         onTap: () => context.push('/voice'),
       ),
+      QuickAction(
+        icon: Icons.monitor_heart_outlined,
+        label: 'Health Tracker',
+        color: CareColors.danger,
+        background: CareColors.dangerSoft,
+        onTap: hasElder ? () => context.push('/health/elder/${selected.elderId}') : toFamily,
+      ),
     ];
   }
 }

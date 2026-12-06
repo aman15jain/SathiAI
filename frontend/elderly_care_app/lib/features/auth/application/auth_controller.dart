@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -87,6 +88,16 @@ class AuthController extends Notifier<AuthState> {
   /// new language applies everywhere at once.
   Future<void> updateProfile({String? fullName, String? phone, String? preferredLanguage}) async {
     state = AuthAuthenticated(await _repo.updateProfile(fullName: fullName, phone: phone, preferredLanguage: preferredLanguage));
+  }
+
+  /// Uploads a new profile photo; every screen showing the photo refreshes from the saved profile.
+  Future<void> updateProfilePhoto(Uint8List bytes, {required String contentType}) async {
+    state = AuthAuthenticated(await _repo.uploadProfilePhoto(bytes, contentType: contentType));
+  }
+
+  /// Removes the profile photo.
+  Future<void> removeProfilePhoto() async {
+    state = AuthAuthenticated(await _repo.deleteProfilePhoto());
   }
 }
 

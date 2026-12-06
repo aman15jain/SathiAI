@@ -121,6 +121,13 @@ export function generateDemoRecords(elderId: string, now: Date, days = DEMO_HIST
       add('EXERCISE_DURATION', minutes, at(8 * 60), at(8 * 60 + minutes), key);
     }
 
+    // --- daily vitals (overnight respiratory rate, morning temperature, fasting + post-lunch glucose, water) ---
+    add('RESPIRATORY_RATE', Math.round(15 + (r() - 0.5) * 3), new Date(wake.getTime() - 60 * MIN), new Date(wake.getTime() - 60 * MIN), key);
+    add('BODY_TEMPERATURE', Math.round((36.6 + (r() - 0.5) * 0.5) * 10) / 10, at(7 * 60 + 15), at(7 * 60 + 15), key);
+    add('BLOOD_GLUCOSE', Math.round(105 + (r() - 0.5) * 20), at(7 * 60 + 20), at(7 * 60 + 20), `${key}:fasting`, { mealRelation: 'FASTING' });
+    add('BLOOD_GLUCOSE', Math.round(150 + (r() - 0.5) * 30), at(14 * 60 + 30), at(14 * 60 + 30), `${key}:post-meal`, { mealRelation: 'AFTER_MEAL' });
+    add('HYDRATION', Math.round((1.6 + r() * 0.6) * 10) / 10, dayStart, at(21 * 60), key);
+
     // --- occasional measurements ---
     if (d % 3 === 0) {
       add('BLOOD_PRESSURE_SYSTOLIC', Math.round(128 + (r() - 0.5) * 14), at(9 * 60), at(9 * 60), key);

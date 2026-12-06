@@ -63,7 +63,20 @@ const medicationSafetyRepository = new PrismaMedicationSafetyRepository(prisma);
 const aiOrchestratorClient = new HttpAiOrchestratorClient();
 const communicationRepository = new PrismaCommunicationRepository(prisma);
 // Shared by the REST routes and the Socket.IO gateway (call signalling, live messages).
-const communicationService = buildCommunicationService({ communicationRepository, familyRepository, notificationsRepository });
+const wearablesRepository = new PrismaWearablesRepository(prisma);
+const communicationService = buildCommunicationService({
+  communicationRepository,
+  usersRepository,
+  familyRepository,
+  notificationsRepository,
+  doseRepository,
+  medicinesRepository,
+  medicationSafetyRepository,
+  wearablesRepository,
+  wearableDemoMode: env.wearableDemoMode,
+  auditLogger,
+  jwt: jwtConfig,
+});
 // Fails fast on an invalid reference file: the safety engine must never run on data it can't trust.
 const clinicalReference = ClinicalReference.fromFile(env.CLINICAL_REFERENCE_PATH);
 logger.info({ verifiedIngredients: clinicalReference.verifiedIngredientCount, interactionData: clinicalReference.hasAnyInteractionData() }, 'clinical reference loaded');
@@ -85,7 +98,7 @@ const app = createApp({
   aiOrchestratorClient,
   medicationSafetyRepository,
   clinicalReference,
-  wearablesRepository: new PrismaWearablesRepository(prisma),
+  wearablesRepository,
   wearableDemoMode: env.wearableDemoMode,
   careProvidersRepository: new PrismaCareProvidersRepository(prisma),
   communicationRepository,

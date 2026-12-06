@@ -63,6 +63,9 @@ enum AuditAction {
   CARE_PROVIDER_UPDATED
   CARE_PROVIDER_REMOVED
   VOICE_ACTION_CONFIRMED
+  HEALTH_RECORD_ADDED
+  HEALTH_RECORD_UPDATED
+  HEALTH_RECORD_DELETED
 }
 
 /// The lifecycle of one scheduled dose. Every transition is deterministic backend
@@ -85,6 +88,8 @@ enum NotificationType {
   DOSE_DUE
   /// An incoming family call (push only, no row is stored for it).
   INCOMING_CALL
+  /// Messages: a family message arrived while the recipient was offline (one unread notice per sender).
+  NEW_MESSAGE
 }
 
 /// Phase 13 (medication safety). What a deterministic safety rule found — never an LLM
@@ -211,6 +216,8 @@ enum WearablePlatform {
   HEALTH_CONNECT
   APPLE_HEALTH
   DEMO
+  /// Health Tracker: a reading typed in by the elder or a linked caregiver (always origin REAL).
+  MANUAL
 }
 
 enum WearableConnectionStatus {
@@ -245,6 +252,7 @@ model User {
 
   elderProfile     ElderProfile?
   caregiverProfile CaregiverProfile?
+  photo            UserPhoto?
   refreshTokens    RefreshToken[]
   auditLogs        AuditLog[]        @relation("AuditActor")
 
@@ -316,6 +324,19 @@ model CaregiverProfile {
   updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("caregiver_profiles")
+}
+
+/// My Profile: the user's own profile photo. A table of its own (not a column on users), so
+/// loading a user for auth, family links or dashboards never pulls the image bytes.
+model UserPhoto {
+  userId    String   @id @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// image/jpeg, image/png or image/webp, checked against the bytes on upload.
+  mimeType  String   @map("mime_type")
+  data      Bytes
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("user_photos")
 }
 
 /// The explicit permission grant between one elder and one caregiver. Nothing about the
@@ -853,19 +874,63 @@ enum CallStatus {
 /// One text message between an elder and a caregiver with an ACCEPTED family link (checked on
 /// every send and read — a revoked link immediately stops both).
 model DirectMessage {
-  id          String    @id @default(uuid()) @db.Uuid
-  senderId    String    @map("sender_id") @db.Uuid
-  sender      User      @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
-  recipientId String    @map("recipient_id") @db.Uuid
-  recipient   User      @relation("MessagesReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  id          String             @id @default(uuid()) @db.Uuid
+  senderId    String             @map("sender_id") @db.Uuid
+  sender      User               @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String             @map("recipient_id") @db.Uuid
+  recipient   User               @relation("MessagesReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  /// The text, or an attachment's caption / a card's note ('' when there is none).
   body        String
-  deliveredAt DateTime? @map("delivered_at")
-  readAt      DateTime? @map("read_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
+  kind        MessageKind        @default(TEXT)
+  /// For kind CARD: what the card shows. Its content is resolved live from refId when read,
+  /// with the reader's own permissions, so it is never a stale or static copy.
+  cardType    MessageCardType?   @map("card_type")
+  cardRefId   String?            @map("card_ref_id")
+  attachment  MessageAttachment?
+  deliveredAt DateTime?          @map("delivered_at")
+  readAt      DateTime?          @map("read_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
 
   @@index([senderId, recipientId, createdAt])
   @@index([recipientId, readAt])
   @@map("direct_messages")
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  VIDEO
+  FILE
+  VOICE
+  CARD
+}
+
+enum MessageCardType {
+  /// refId: a MedicineDose of the pair's elder.
+  MEDICATION_REMINDER
+  /// refId: a MedicationConcern of the pair's elder.
+  SAFETY_ALERT
+  /// refId: the elder's id; shows today's wearable summary (needs the elder's sharing consent).
+  HEALTH_UPDATE
+}
+
+/// A file sent in a family chat (photo, video, voice note or document). Stored in its own table
+/// so listing messages never loads the bytes; downloaded only through a short-lived signed URL
+/// that is re-checked against the ACCEPTED family link (see communication.attachments.ts).
+model MessageAttachment {
+  id         String        @id @default(uuid()) @db.Uuid
+  messageId  String        @unique @map("message_id") @db.Uuid
+  message    DirectMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// Detected from the bytes on upload, never taken from the client.
+  mimeType   String        @map("mime_type")
+  fileName   String        @map("file_name")
+  sizeBytes  Int           @map("size_bytes")
+  /// Voice notes and videos, as reported by the recording device (display only).
+  durationMs Int?          @map("duration_ms")
+  data       Bytes
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  @@map("message_attachments")
 }
 
 /// Metadata of one in-app call (who, when, how it ended). No audio or video is stored.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:elderly_care_app/core/storage/token_storage.dart';
 import 'package:elderly_care_app/features/auth/data/auth_repository.dart';
@@ -68,5 +70,43 @@ class FakeAuthRepository extends AuthRepository {
       notifyOnMissedDose: notifyOnMissedDose,
     );
     return notifyOnMissedDose;
+  }
+
+  /// The stored profile photo (what GET /api/users/me/photo would return).
+  Uint8List? photo;
+
+  /// Every photo upload, in order (bytes length and content type sent).
+  final List<({int length, String contentType})> photoUploads = [];
+  int photoDeletes = 0;
+
+  AppUser _withPhotoAt(DateTime? at) => AppUser(
+    id: userToReturn.id,
+    email: userToReturn.email,
+    role: userToReturn.role,
+    preferredLanguage: userToReturn.preferredLanguage,
+    fullName: userToReturn.fullName,
+    phone: userToReturn.phone,
+    notifyOnMissedDose: userToReturn.notifyOnMissedDose,
+    memberSince: userToReturn.memberSince,
+    photoUpdatedAt: at,
+  );
+
+  @override
+  Future<Uint8List?> fetchProfilePhoto() async => photo;
+
+  @override
+  Future<AppUser> uploadProfilePhoto(Uint8List bytes, {required String contentType}) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    photoUploads.add((length: bytes.length, contentType: contentType));
+    photo = bytes;
+    return userToReturn = _withPhotoAt(DateTime.now());
+  }
+
+  @override
+  Future<AppUser> deleteProfilePhoto() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    photoDeletes++;
+    photo = null;
+    return userToReturn = _withPhotoAt(null);
   }
 }

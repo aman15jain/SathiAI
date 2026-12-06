@@ -22,8 +22,13 @@ SECTION_TITLES: dict[str, str] = {
     "interactions": "Interactions",
     "overdose": "Overdose",
     "storage": "Storage",
+    # From formulary appendix tables (e.g. NFI Appendix 10a / 10b); shown only when a source has them.
+    "hepatic_impairment": "Liver problems (hepatic impairment)",
+    "lactation": "Breastfeeding",
 }
 SECTIONS: tuple[str, ...] = tuple(SECTION_TITLES)
+#: Sections only some sources provide; the medicine details screen omits them when unavailable.
+OPTIONAL_SECTIONS = frozenset({"hepatic_impairment", "lactation"})
 
 #: The original eight plain-language entries (data/medicines/knowledge_base.json) were written for
 #: this project and have not been clinically verified — they are always labelled as such.
@@ -61,6 +66,12 @@ class SourceInfo:
     edition: str | None
     verification_status: VerificationStatus
     license_status: str
+    #: Provenance shown with citations (optional; curated summaries have none).
+    jurisdiction: str | None = None
+    publication_date: str | None = None
+    version: str | None = None
+    url: str | None = None
+    notice: str | None = None
 
     @property
     def verified(self) -> bool:
@@ -81,6 +92,15 @@ class KnowledgeEntry:
     source: SourceInfo
     #: True for entries written in the original format without a `source` block.
     legacy: bool = False
+    #: Where the entry sits in its book (e.g. "Chapter 26: Hormones, Contraceptives and Related Drugs").
+    chapter: str | None = None
+    #: Distinguishes several records of one medicine in one source (e.g. a monograph in two chapters).
+    record_id: str | None = None
+    #: Per-section location when a section comes from elsewhere in the book (e.g. an appendix table).
+    section_chapters: dict[str, str] = field(default_factory=dict)
+
+    def chapter_for(self, section: str) -> str | None:
+        return self.section_chapters.get(section) or self.chapter
 
     def page_for(self, section: str) -> str | None:
         return self.pages.get(section) or self.pages.get("*")
@@ -111,8 +131,16 @@ def parse_entry(raw: dict) -> KnowledgeEntry:
             edition=src.get("edition"),
             verification_status=status,
             license_status=src.get("license_status", "unknown"),
+            jurisdiction=src.get("jurisdiction"),
+            publication_date=src.get("publication_date"),
+            version=src.get("version"),
+            url=src.get("reference_url"),
+            notice=src.get("notice"),
         ),
         legacy="source" not in raw,
+        chapter=raw.get("chapter"),
+        record_id=raw.get("record_id"),
+        section_chapters={str(k): str(v) for k, v in (raw.get("section_chapters") or {}).items()},
     )
 
 

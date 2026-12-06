@@ -25,6 +25,12 @@ class Citation:
     section: str | None
     verification_status: str
     chunk_id: str | None = None
+    jurisdiction: str | None = None
+    publication_date: str | None = None
+    version: str | None = None
+    url: str | None = None
+    notice: str | None = None
+    chapter: str | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -34,6 +40,12 @@ class Citation:
             "page": self.page,
             "section": self.section,
             "verification_status": self.verification_status,
+            "jurisdiction": self.jurisdiction,
+            "publication_date": self.publication_date,
+            "version": self.version,
+            "url": self.url,
+            "notice": self.notice,
+            "chapter": self.chapter,
         }
 
 
@@ -46,17 +58,43 @@ def citation_for(entry: KnowledgeEntry, section: str, chunk_id: str | None = Non
         section=section,
         verification_status=entry.source.verification_status,
         chunk_id=chunk_id,
+        jurisdiction=entry.source.jurisdiction,
+        publication_date=entry.source.publication_date,
+        version=entry.source.version,
+        url=entry.source.url,
+        notice=entry.source.notice,
+        chapter=entry.chapter_for(section),
+    )
+
+
+def citation_from_metadata(meta: dict, chunk_id: str | None = None) -> Citation:
+    """Citation for a reference-page chunk (appendix / chapter text), which has no catalog entry."""
+    return Citation(
+        source_id=meta.get("source", ""),
+        source_name=meta.get("source_name", ""),
+        edition=meta.get("edition"),
+        page=meta.get("page"),
+        section=meta.get("section"),
+        verification_status=meta.get("verification_status", "unverified"),
+        chunk_id=chunk_id,
+        jurisdiction=meta.get("jurisdiction"),
+        notice=meta.get("notice"),
+        chapter=meta.get("chapter"),
     )
 
 
 def entry_for_chunk(catalog: MedicineCatalog, metadata: dict) -> KnowledgeEntry | None:
     """The catalog entry a stored chunk came from (citations are resolved from the catalog, so
-    vectors stored before source metadata existed still cite correctly)."""
+    vectors stored before source metadata existed still cite correctly). With several records of
+    one medicine in one source, the chunk's record id picks the right one (and so the right page)."""
     source = metadata.get("source")
-    for entry in catalog.by_medicine.get(metadata.get("medicine_id", ""), []):
-        if (entry.legacy and source == "knowledge_base.json") or entry.source.source_id == source:
-            return entry
-    return None
+    record = metadata.get("record_id")
+    candidates = [
+        e for e in catalog.by_medicine.get(metadata.get("medicine_id", ""), [])
+        if (e.legacy and source == "knowledge_base.json") or e.source.source_id == source
+    ]
+    exact = [e for e in candidates if e.record_id == record]
+    return (exact or candidates or [None])[0]
 
 
 def quantities_mg(text: str) -> set[tuple[float, str]]:

@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { FullProfile, NotificationPreferences, UpdateProfileInput, UsersRepository } from './users.types';
+import type { FullProfile, NotificationPreferences, ProfilePhoto, ProfilePhotoType, UpdateProfileInput, UsersRepository } from './users.types';
 
 export class PrismaUsersRepository implements UsersRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -7,7 +7,8 @@ export class PrismaUsersRepository implements UsersRepository {
   async getFullProfile(userId: string): Promise<FullProfile | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { elderProfile: true, caregiverProfile: true },
+      // Only the photo's timestamp: the image bytes are never loaded with the profile.
+      include: { elderProfile: true, caregiverProfile: true, photo: { select: { updatedAt: true } } },
     });
     if (!user) return null;
     return {
@@ -18,6 +19,8 @@ export class PrismaUsersRepository implements UsersRepository {
       fullName: user.elderProfile?.fullName ?? user.caregiverProfile?.fullName ?? null,
       phone: user.elderProfile?.phone ?? user.caregiverProfile?.phone ?? null,
       notifyOnMissedDose: user.caregiverProfile?.notifyOnMissedDose,
+      memberSince: user.createdAt.toISOString(),
+      photoUpdatedAt: user.photo?.updatedAt.toISOString() ?? null,
     };
   }
 
@@ -52,5 +55,32 @@ export class PrismaUsersRepository implements UsersRepository {
       if (user.role === 'ELDER') await tx.elderProfile.updateMany({ where: { userId }, data: profileData });
       if (user.role === 'CAREGIVER') await tx.caregiverProfile.updateMany({ where: { userId }, data: profileData });
     });
+  }
+
+  async getPhoto(userId: string): Promise<ProfilePhoto | null> {
+    const photo = await this.prisma.userPhoto.findUnique({ where: { userId } });
+    if (!photo) return null;
+    return { mimeType: photo.mimeType, data: Buffer.from(photo.data), updatedAt: photo.updatedAt };
+  }
+
+  async photoVersions(userIds: string[]): Promise<Record<string, Date>> {
+    if (userIds.length === 0) return {};
+    const rows = await this.prisma.userPhoto.findMany({ where: { userId: { in: userIds } }, select: { userId: true, updatedAt: true } });
+    return Object.fromEntries(rows.map((r) => [r.userId, r.updatedAt]));
+  }
+
+  async setPhoto(userId: string, photo: { mimeType: ProfilePhotoType; data: Buffer }): Promise<void> {
+    // A plain ArrayBuffer-backed copy: what Prisma's Bytes type accepts.
+    const data = new Uint8Array(photo.data);
+    await this.prisma.userPhoto.upsert({
+      where: { userId },
+      create: { userId, mimeType: photo.mimeType, data },
+      update: { mimeType: photo.mimeType, data },
+    });
+  }
+
+  async deletePhoto(userId: string): Promise<boolean> {
+    const { count } = await this.prisma.userPhoto.deleteMany({ where: { userId } });
+    return count > 0;
   }
 }

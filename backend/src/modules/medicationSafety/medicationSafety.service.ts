@@ -19,6 +19,7 @@ import type {
   ReportChannel,
   SafetyCheckResult,
   SafetyCheckTrigger,
+  KnowledgeInteractionMention,
   SideEffectKnowledgeLookup,
 } from './medicationSafety.types';
 import { normalizeSubstance } from './normalize';
@@ -33,6 +34,21 @@ import {
   type SafetyInput,
   type SafetyMedicine,
 } from './safetyRules';
+import {
+  allergyMatches,
+  CATEGORY_LABELS,
+  caregiverNextSteps,
+  doseFacts,
+  elderGuidance,
+  guidanceLanguage,
+  RECURRENCE_WINDOW_DAYS,
+  triageSideEffect,
+  type EscalationCategory,
+  type EvidenceMention,
+  type GuidanceLanguage,
+  type TriageResult,
+} from './sideEffectTriage';
+import type { WearableSnapshot } from '../wearables/wearables.service';
 import {
   ASSOCIATION_CAVEAT,
   associateSymptoms,
@@ -58,6 +74,10 @@ export const STATUS_LABELS: Record<SafetyCheckStatus, string> = {
 const AUTO_RESOLVED_NOTE = 'No longer detected by the latest automatic check.';
 const SEVERITY_RANK: Record<ConcernSeverity, number> = { URGENT: 3, WARNING: 2, INFO: 1 };
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Unacknowledged serious concerns older than this are included in the caregiver reminder. */
+export const UNRESOLVED_REMINDER_AFTER_HOURS = 12;
+/** At most one reminder per caregiver per elder in this window. */
+export const UNRESOLVED_REMINDER_EVERY_HOURS = 20;
 
 export interface MedicationSafetyDeps {
   repo: MedicationSafetyRepository;
@@ -70,6 +90,8 @@ export interface MedicationSafetyDeps {
   reference: ClinicalReference;
   /** Optional RAG enrichment for side-effect reports; skipped for emergencies and on failure. */
   knowledge?: SideEffectKnowledgeLookup;
+  /** Optional: recent wearable readings (consent-aware) for context and caregiver briefs. */
+  wearables?: { contextSnapshot(elderId: string): Promise<WearableSnapshot> };
   now?: () => Date;
 }
 
@@ -82,6 +104,17 @@ export interface SideEffectResult {
   knowledgeLookup: 'USED' | 'UNAVAILABLE' | 'SKIPPED';
   message: string;
   caveat: string;
+  /** Deterministic escalation and the elder's next steps, in the elder's language. */
+  escalation: {
+    category: EscalationCategory;
+    label: string;
+    reasons: string[];
+    steps: string[];
+    whenToGetHelp: string;
+    openSosConfirmation: boolean;
+    protocol: TriageResult['protocol'];
+  };
+  language: GuidanceLanguage;
 }
 
 export interface TimelineEntry {
@@ -209,8 +242,47 @@ export class MedicationSafetyService implements MedicationMonitor {
     let reviewed = 0;
     for (const elderId of elderIds) {
       if (await this.onEvent(elderId, 'PERIODIC_REVIEW')) reviewed++;
+      try {
+        await this.remindUnresolvedConcerns(elderId);
+      } catch (err) {
+        logger.error({ err, elderId }, 'unresolved-concern reminder failed');
+      }
     }
     return reviewed;
+  }
+
+  /**
+   * Periodic summary for linked caregivers (deterministic, no LLM): serious concerns (URGENT /
+   * WARNING) that nobody has acknowledged after UNRESOLVED_REMINDER_AFTER_HOURS. At most one
+   * reminder per caregiver per elder per UNRESOLVED_REMINDER_EVERY_HOURS, so restarts and repeated
+   * reviews don't spam. Returns how many reminders were sent.
+   */
+  async remindUnresolvedConcerns(elderId: string): Promise<number> {
+    const now = this.now();
+    const due = (await this.deps.repo.listConcerns(elderId, ['OPEN']))
+      .filter((c) => c.severity !== 'INFO' && now.getTime() - c.firstDetectedAt.getTime() >= UNRESOLVED_REMINDER_AFTER_HOURS * 3_600_000)
+      .sort(bySeverityThenRecent);
+    if (due.length === 0) return 0;
+    const caregiverIds = await this.deps.caregivers.listAcceptedCaregiverIds(elderId);
+    const urgent = due.filter((c) => c.severity === 'URGENT').length;
+    let sent = 0;
+    for (const recipientId of caregiverIds) {
+      const recent = await this.deps.notifications.list(recipientId, false);
+      const already = recent.some((n) => {
+        const data = (n.data ?? {}) as { kind?: unknown; elderId?: unknown };
+        return data.kind === 'UNRESOLVED_CONCERNS_REMINDER' && data.elderId === elderId && now.getTime() - n.createdAt.getTime() < UNRESOLVED_REMINDER_EVERY_HOURS * 3_600_000;
+      });
+      if (already) continue;
+      await this.deps.notifications.notify({
+        recipientId,
+        type: 'MEDICATION_SAFETY',
+        title: urgent ? `Reminder: ${urgent} urgent medication concern${urgent === 1 ? '' : 's'} still open` : `Reminder: ${due.length} medication concern${due.length === 1 ? '' : 's'} still open`,
+        body: `Not yet acknowledged: ${due.slice(0, 3).map((c) => c.title).join('; ')}${due.length > 3 ? `; and ${due.length - 3} more` : ''}. Please review them and contact the doctor or pharmacist where advised.`,
+        data: { kind: 'UNRESOLVED_CONCERNS_REMINDER', elderId, concernIds: due.map((c) => c.id) },
+      });
+      sent++;
+    }
+    return sent;
   }
 
   private async loadInput(elderId: string, now: Date): Promise<{ input: SafetyInput; medicines: MedicineRecord[]; schedules: MedicineScheduleRecord[] }> {
@@ -511,37 +583,64 @@ export class MedicationSafetyService implements MedicationMonitor {
    * service: the knowledge-base lookup is skipped entirely, and the response carries escalation
    * instructions. Associations are "possible" only and never claim causation.
    */
-  async reportSideEffect(elderId: string, description: string, channel: ReportChannel): Promise<SideEffectResult> {
+  async reportSideEffect(elderId: string, description: string, channel: ReportChannel, language?: string): Promise<SideEffectResult> {
+    // 1. Emergency first, synchronously, from the words alone — before any data load or AI call.
     const emergency = detectEmergency(description);
     const symptoms = extractSymptoms(description);
     const now = this.now();
+    const lang = guidanceLanguage(language);
 
-    const { input } = await this.loadInput(elderId, now);
+    // 2. The elder's own recorded data (medicines, confirmed doses, allergies, earlier reports).
+    const [{ input }, previousReports, openConcerns] = await Promise.all([
+      this.loadInput(elderId, now),
+      this.deps.repo.listSideEffectReports(elderId, new Date(now.getTime() - RECURRENCE_WINDOW_DAYS * DAY_MS), now),
+      this.deps.repo.listConcerns(elderId, ['OPEN', 'ACKNOWLEDGED']),
+    ]);
+
+    // 3. Deterministic escalation. Never waits for, or is changed by, the knowledge base or an LLM.
+    const triage = triageSideEffect({
+      emergency,
+      symptoms,
+      medicines: input.medicines,
+      allergies: input.allergies,
+      previousReports: previousReports.map((r) => ({ createdAt: r.createdAt, matchedSymptoms: r.matchedSymptoms })),
+      openDoseConcernTitles: openConcerns.filter((c) => c.type === 'POSSIBLE_OVERDOSE' || c.type === 'EXCESS_CONFIRMED_DOSES').map((c) => c.title),
+      now,
+    });
     const associations = associateSymptoms({ symptoms, medicines: input.medicines, doses: input.doses, reference: this.deps.reference, now });
 
+    // 4. Optional evidence from the medicine knowledge base (documented side effects; label-documented
+    //    interactions between the elder's own medicines). Skipped entirely for emergencies.
     let knowledgeLookup: SideEffectResult['knowledgeLookup'] = 'SKIPPED';
-    if (!emergency.isEmergency && this.deps.knowledge && symptoms.length && input.medicines.length) {
+    let interactionEvidence: KnowledgeInteractionMention[] = [];
+    const mentions: EvidenceMention[] = [];
+    const knowledge = this.deps.knowledge;
+    if (!emergency.isEmergency && knowledge && input.medicines.length) {
+      const refs = input.medicines.map((m) => ({ id: m.id, name: m.name, genericName: m.genericName, brandName: m.brandName, ingredients: m.ingredients.map((i) => i.name) }));
       try {
-        const matches = await this.deps.knowledge.findDocumentedSideEffects(
-          elderId,
-          input.medicines.map((m) => ({ id: m.id, name: m.name, genericName: m.genericName, brandName: m.brandName, ingredients: m.ingredients.map((i) => i.name) })),
-          symptoms.map((id) => ({ id, label: symptomLabel(id), synonyms: symptomSynonyms(id) })),
-        );
+        const [matches, interactions] = await Promise.all([
+          symptoms.length
+            ? knowledge.findDocumentedSideEffects(elderId, refs, symptoms.map((id) => ({ id, label: symptomLabel(id), synonyms: symptomSynonyms(id) })))
+            : Promise.resolve([]),
+          knowledge.findLabelInteractions && refs.length > 1 ? knowledge.findLabelInteractions(elderId, refs) : Promise.resolve([]),
+        ]);
         const names = new Map(input.medicines.map((m) => [m.id, m.name]));
         for (const match of matches) {
           const name = names.get(match.medicineId);
           if (!name) continue;
           const verified = match.verificationStatus === 'verified';
+          mentions.push({ symptomId: match.symptomId, medicineName: name, sourceName: match.sourceName });
           associations.push({
             medicineId: match.medicineId,
             medicineName: name,
             symptom: symptomLabel(match.symptomId),
             basis: 'KNOWLEDGE_BASE_SIDE_EFFECT',
-            detail: `${symptomLabel(match.symptomId)} is mentioned among the side effects listed for ${name}${verified ? '' : ' (from a summary that has not been clinically verified)'}: "${match.excerpt}"`,
+            detail: `${symptomLabel(match.symptomId)} is mentioned among the side effects listed for ${name}${verified ? '' : ` (from ${match.sourceName || 'a source'}, which has not been clinically verified for this app)`}: "${match.excerpt}"`,
             verification: verified ? 'VERIFIED' : 'UNVERIFIED',
             citations: [{ sourceId: '', sourceName: match.sourceName, edition: match.edition ?? undefined, page: match.page ?? undefined, section: match.section ?? undefined }],
           });
         }
+        interactionEvidence = interactions.filter((i) => names.has(i.medicineId) && names.has(i.otherMedicineId));
         knowledgeLookup = 'USED';
       } catch (err) {
         logger.warn({ err: err instanceof Error ? err.name : 'unknown' }, 'side-effect knowledge lookup unavailable');
@@ -558,7 +657,45 @@ export class MedicationSafetyService implements MedicationMonitor {
       associations: associations as unknown as Prisma.InputJsonValue,
     });
 
+    // 5. Separate wording for the elder (their language) and for linked caregivers.
+    const elder = elderGuidance(triage, symptoms, mentions, lang);
+    const steps = caregiverNextSteps(triage.category);
+    const wearables = await this.wearableSnapshotFor(elderId);
     const symptomText = symptoms.length ? symptoms.map(symptomLabel).join(', ') : 'a symptom';
+    const categoryLabel = CATEGORY_LABELS[triage.category].en;
+    const caregiverBrief = {
+      category: triage.category,
+      categoryLabel,
+      reasons: triage.reasons,
+      protocol: triage.protocol,
+      reportedAt: now.toISOString(),
+      channel,
+      symptoms: symptoms.map(symptomLabel),
+      redFlags: emergency.matched.map((m) => m.label),
+      medicines: doseFacts(input.medicines, input.doses, now),
+      possibleAssociations: associations.map((a) => ({ medicineName: a.medicineName, symptom: a.symptom, basis: a.basis, detail: a.detail, verification: a.verification })),
+      interactionEvidence: interactionEvidence.map((i) => ({
+        medicine: input.medicines.find((m) => m.id === i.medicineId)?.name ?? '',
+        otherMedicine: input.medicines.find((m) => m.id === i.otherMedicineId)?.name ?? '',
+        excerpt: i.excerpt,
+        source: i.sourceName,
+        edition: i.edition,
+        jurisdiction: i.jurisdiction,
+        url: i.url,
+        verificationStatus: i.verificationStatus,
+      })),
+      allergyMatches: allergyMatches(input.medicines, input.allergies),
+      // Wearable readings only when the elder chose to share them with caregivers.
+      wearables: wearables?.sharedWithCaregivers ? wearables : null,
+      knowledgeLookup,
+      nextSteps: steps.nextSteps,
+      whenToGetHelp: steps.whenToGetHelp,
+      caveat: ASSOCIATION_CAVEAT,
+    };
+    const interactionNote = interactionEvidence.length
+      ? ` Label text mentions ${interactionEvidence.length} possible interaction${interactionEvidence.length === 1 ? '' : 's'} between the elder's medicines (unverified; check with a pharmacist).`
+      : '';
+
     const concern = await this.deps.repo.createConcern({
       elderId,
       medicineId: null,
@@ -566,33 +703,139 @@ export class MedicationSafetyService implements MedicationMonitor {
       severity: emergency.isEmergency ? 'URGENT' : 'WARNING',
       origin: 'EVENT',
       fingerprint: `side-effect:${report.id}`,
-      title: emergency.isEmergency ? `Emergency symptoms reported: ${emergency.matched.map((m) => m.label).join(', ')}` : `Side effect reported: ${symptomText}`,
-      detail: `Reported (${channel.toLowerCase()}): "${description}". ${emergency.isEmergency ? 'Emergency instructions were shown.' : ASSOCIATION_CAVEAT}`,
+      title: emergency.isEmergency
+        ? `Emergency symptoms reported: ${emergency.matched.map((m) => m.label).join(', ')}`
+        : `Side effect reported: ${symptomText} — ${categoryLabel.toLowerCase()}`,
+      detail:
+        `Reported (${channel.toLowerCase()}): "${description}". ${emergency.isEmergency ? 'Emergency instructions were shown.' : ASSOCIATION_CAVEAT} ` +
+        `Next step: ${steps.nextSteps[0]}${interactionNote}`,
       evidence: {
         rule: 'SIDE_EFFECT_REPORT',
         eventKey: report.id,
         reportId: report.id,
         symptoms,
         redFlags: emergency.matched.map((m) => m.id),
+        escalation: triage.category,
         possibleAssociations: associations.map((a) => ({ medicineId: a.medicineId, medicineName: a.medicineName, basis: a.basis })),
-      } as Prisma.InputJsonValue,
+        caregiverBrief,
+      } as unknown as Prisma.InputJsonValue,
       detectedAt: now,
     });
     await this.notifyCaregivers(elderId, [concern]);
-    await this.deps.audit.log({ actorId: elderId, action: 'SIDE_EFFECT_REPORTED', targetType: 'SideEffectReport', targetId: report.id, metadata: { emergency: emergency.isEmergency } });
+    await this.deps.audit.log({ actorId: elderId, action: 'SIDE_EFFECT_REPORTED', targetType: 'SideEffectReport', targetId: report.id, metadata: { emergency: emergency.isEmergency, escalation: triage.category } });
     await this.onEvent(elderId, 'SIDE_EFFECT_REPORTED');
 
     return {
       reportId: report.id,
       isEmergency: emergency.isEmergency,
-      emergency: emergency.isEmergency ? { matched: emergency.matched.map((m) => m.label), instructions: emergency.instructions! } : null,
+      emergency: emergency.isEmergency ? { matched: emergency.matched.map((m) => m.label), instructions: elder.message } : null,
       symptoms: symptoms.map(symptomLabel),
       associations,
       knowledgeLookup,
-      message: emergency.isEmergency
-        ? emergency.instructions!
-        : "Thank you for telling me. I've recorded this and let your family know. Don't stop or change any medicine on your own — please tell your doctor or pharmacist. If you start to feel much worse, call 112.",
+      message: elder.message,
       caveat: ASSOCIATION_CAVEAT,
+      escalation: {
+        category: triage.category,
+        label: CATEGORY_LABELS[triage.category][lang],
+        reasons: triage.reasons.map((r) => r.detail),
+        steps: elder.steps,
+        whenToGetHelp: elder.whenToGetHelp,
+        // Opens the existing SOS confirmation screen; a person still confirms the real SOS.
+        openSosConfirmation: triage.category === 'URGENT_EMERGENCY',
+        protocol: triage.protocol,
+      },
+      language: lang,
+    };
+  }
+
+  private async wearableSnapshotFor(elderId: string): Promise<WearableSnapshot | null> {
+    if (!this.deps.wearables) return null;
+    try {
+      return await this.deps.wearables.contextSnapshot(elderId);
+    } catch (err) {
+      logger.warn({ err: err instanceof Error ? err.name : 'unknown' }, 'wearable snapshot unavailable');
+      return null;
+    }
+  }
+
+  /**
+   * Everything the medication assistant may use about ONE elder, fetched by the AI service at query
+   * time over the internal API (Node already authorized the caller for this elder). Structured facts
+   * only — free-text report descriptions are not included — and nothing here is ever written to the
+   * shared vector store. Missing data is listed, never guessed.
+   */
+  async medicationContext(elderId: string) {
+    const now = this.now();
+    const { input, medicines } = await this.loadInput(elderId, now);
+    const [reports, open, lastCheck, wearables] = await Promise.all([
+      this.deps.repo.listSideEffectReports(elderId, new Date(now.getTime() - 30 * DAY_MS), now),
+      this.deps.repo.listConcerns(elderId, ['OPEN', 'ACKNOWLEDGED']),
+      this.deps.repo.findLatestSafetyCheck(elderId),
+      this.wearableSnapshotFor(elderId),
+    ]);
+    const evaluation = evaluateMedicationSafety(input);
+    const status = deriveStatus([...open.map((c) => c.severity), ...evaluation.concerns.map((c) => c.severity)], evaluation.coverage);
+    const facts = new Map(doseFacts(input.medicines, input.doses, now).map((f) => [f.medicineId, f]));
+    const recentSince = now.getTime() - 2 * DAY_MS;
+    const dob = input.healthProfile?.dateOfBirth ?? null;
+    const ageYears = dob ? Math.floor((now.getTime() - dob.getTime()) / (365.25 * DAY_MS)) : null;
+
+    const missing: string[] = [];
+    if (!dob) missing.push('date of birth (age)');
+    if (!input.healthProfile || input.healthProfile.kidneyFunction === 'UNKNOWN') missing.push('kidney function');
+    if (!input.healthProfile || input.healthProfile.liverFunction === 'UNKNOWN') missing.push('liver function');
+    if (!input.allergies.length && !input.healthProfile?.noKnownAllergies) missing.push('allergy status');
+    for (const m of input.medicines) {
+      if (!m.ingredients.length) missing.push(`composition (active ingredients) of ${m.name}`);
+      if (!m.prescription) missing.push(`prescription details for ${m.name}`);
+    }
+
+    return {
+      generatedAt: now.toISOString(),
+      profile: {
+        ageYears,
+        kidneyFunction: input.healthProfile?.kidneyFunction ?? 'UNKNOWN',
+        liverFunction: input.healthProfile?.liverFunction ?? 'UNKNOWN',
+        noKnownAllergies: input.healthProfile?.noKnownAllergies ?? false,
+      },
+      allergies: input.allergies.map((a) => ({ substance: a.substance })),
+      medicines: input.medicines.map((m) => {
+        const record = medicines.find((r) => r.id === m.id);
+        return {
+          id: m.id,
+          name: m.name,
+          genericName: m.genericName,
+          brandName: m.brandName,
+          dosage: record?.dosage ?? null,
+          instructions: record?.instructions ?? null,
+          doseUnit: m.doseUnit,
+          unitsPerDose: m.unitsPerDose,
+          ingredients: m.ingredients.map((i) => ({ name: i.name, strengthAmount: i.strengthAmount, strengthUnit: i.strengthUnit })),
+          prescription: m.prescription,
+          schedules: m.schedules.filter((s) => s.isActive).map((s) => ({ timesOfDay: s.timesOfDay, daysOfWeek: s.daysOfWeek })),
+          doseHistory: {
+            ...facts.get(m.id),
+            recent: input.doses
+              .filter((d) => d.medicineId === m.id && d.scheduledFor.getTime() >= recentSince && d.scheduledFor.getTime() <= now.getTime())
+              .sort((a, b) => b.scheduledFor.getTime() - a.scheduledFor.getTime())
+              .map((d) => ({ scheduledFor: d.scheduledFor.toISOString(), status: d.status, respondedAt: d.respondedAt?.toISOString() ?? null })),
+          },
+        };
+      }),
+      sideEffectReports: reports
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((r) => ({ at: r.createdAt.toISOString(), symptoms: r.matchedSymptoms.map(symptomLabel), isEmergency: r.isEmergency })),
+      safety: {
+        status,
+        statusLabel: STATUS_LABELS[status],
+        caveat: SAFETY_CAVEAT,
+        lastCheckedAt: lastCheck?.createdAt.toISOString() ?? null,
+        openConcerns: [...open].sort(bySeverityThenRecent).map((c) => ({ id: c.id, type: c.type, severity: c.severity, title: c.title, medicineId: c.medicineId })),
+        notPerformed: evaluation.coverage.filter((c) => c.status === 'NOT_PERFORMED').map((c) => ({ check: c.check, notes: c.notes })),
+      },
+      wearables,
+      missingInformation: missing,
+      notRecordedBySathi: ['medical conditions / diagnoses', 'caregiver observations'],
     };
   }
 

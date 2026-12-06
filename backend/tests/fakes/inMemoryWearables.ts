@@ -107,6 +107,34 @@ export class InMemoryWearablesRepository implements WearablesRepository {
       .slice(0, limit);
   }
 
+  async listManualRecords(elderId: string, from: Date, to: Date, metricTypes?: string[]) {
+    return [...this.records.values()]
+      .filter((r) => r.elderId === elderId && r.origin === 'REAL' && r.platform === 'MANUAL' && r.startTime >= from && r.startTime <= to && (!metricTypes?.length || metricTypes.includes(r.metricType)))
+      .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+  }
+
+  async findManualEntry(elderId: string, entryId: string) {
+    return [...this.records.values()].filter((r) => r.elderId === elderId && r.origin === 'REAL' && r.platform === 'MANUAL' && r.externalId === entryId);
+  }
+
+  async updateManualRecord(id: string, data: { value: number; startTime: Date; endTime: Date; metadata: Prisma.InputJsonValue; syncedAt: Date }) {
+    const r = [...this.records.values()].find((x) => x.id === id);
+    if (!r) throw new Error('record not found');
+    Object.assign(r, { ...data, metadata: data.metadata as Prisma.JsonValue, updatedAt: data.syncedAt });
+    return r;
+  }
+
+  async deleteManualEntry(elderId: string, entryId: string) {
+    let n = 0;
+    for (const [k, r] of this.records) {
+      if (r.elderId === elderId && r.origin === 'REAL' && r.platform === 'MANUAL' && r.externalId === entryId) {
+        this.records.delete(k);
+        n++;
+      }
+    }
+    return n;
+  }
+
   async deleteDemoRecords(elderId: string) {
     let n = 0;
     for (const [k, r] of this.records) {

@@ -58,4 +58,12 @@ export interface WearablesRepository {
   listRecords(elderId: string, origin: HealthDataOrigin, from: Date, to: Date, metricTypes?: string[], limit?: number): Promise<HealthRecordRow[]>;
   /** Demo reset only: removes this elder's synthetic DEMO records (never REAL ones). */
   deleteDemoRecords(elderId: string): Promise<number>;
+
+  // Health Tracker: readings typed in by hand (platform MANUAL, origin REAL). One entry is one or
+  // two rows (blood pressure is a systolic and a diastolic row) sharing externalId = the entry id.
+  listManualRecords(elderId: string, from: Date, to: Date, metricTypes?: string[]): Promise<HealthRecordRow[]>;
+  findManualEntry(elderId: string, entryId: string): Promise<HealthRecordRow[]>;
+  updateManualRecord(id: string, data: { value: number; startTime: Date; endTime: Date; metadata: Prisma.InputJsonValue; syncedAt: Date }): Promise<HealthRecordRow>;
+  /** Removes one manual entry (never device data). Returns the number of rows removed. */
+  deleteManualEntry(elderId: string, entryId: string): Promise<number>;
 }

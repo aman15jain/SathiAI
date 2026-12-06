@@ -1,13 +1,15 @@
 {
   "source_id": "nfi-6th-edition",
   "source_name": "National Formulary of India",
-  "edition": "6th Edition, 2019-20",
+  "edition": "6th Edition, 2019-20 (draft version PDF)",
   "publisher": "Indian Pharmacopoeia Commission, Ministry of Health & Family Welfare, Government of India",
-  "file_sha256": "269be2d4f2d8033dab2c40b6c68e72b7b5159b3a69298efe286f7ad3aa33a585",
-  "license_status": "permission_pending",
-  "permission_reference": null,
-  "permission_confirmed_by": null,
-  "permission_confirmed_on": null,
-  "allowed_uses": [],
-  "notes": "The copyright page (PDF page 2) states that no part may be stored in a retrieval system without the prior written permission of the Indian Pharmacopoeia Commission. Do not extract, embed or serve any content until that permission is obtained and recorded here (license_status=permission_granted, permission_reference, permission_confirmed_by, permission_confirmed_on, allowed_uses=[\"retrieval_storage\"])."
+  "file_sha256": "dd18157c6a1976f3c4b57bfc282072ccd81c3193aabacf4ea95e51dc90715ed9",
+  "license_status": "educational_use",
+  "permission_reference": "Non-commercial college project use, decided by the SathiAI project team (2026-12-06). No written permission from the Indian Pharmacopoeia Commission has been obtained. Not for production or public distribution.",
+  "permission_confirmed_by": "SathiAI project team (college project)",
+  "permission_confirmed_on": "2026-12-06",
+  "allowed_uses": [
+    "retrieval_storage"
+  ],
+  "notes": "Pinned to Draft_Version_NFI_6th_edition.pdf (997 pages; no copyright/retrieval-restriction notice found in this file). The PUBLISHED NFI 6th edition (SHA-256 269be2d4...) states on its copyright page that no part may be stored in a retrieval system without IPC's prior written permission; that file is NOT covered here. Extracted records are unverified (no clinical review), so the app never serves NFI dosage text. Obtain IPC permission before any production or public use. Extracted text is kept out of the public git repository (data/medicines/reference/ is gitignored)."
 }

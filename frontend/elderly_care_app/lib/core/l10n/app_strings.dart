@@ -146,6 +146,62 @@ abstract class AppStrings {
   String get missedCall;
   String callConfirm(String name, {required bool video});
 
+  // --- Messages ---
+  String get messagesTitle;
+  String get searchMessagesHint;
+  String get filterAll;
+  String get filterCaregivers;
+  String get filterElders;
+  String get filterSupport;
+  String get sathiAssistant;
+  String get sathiAssistantSubtitle;
+  String get supportNote;
+  String get people;
+  String get noSearchResults;
+  String get today;
+  String get yesterday;
+  String get typingNow;
+  String get loadOlderMessages;
+  String get attach;
+  String get attachPhoto;
+  String get attachCamera;
+  String get attachVideo;
+  String get attachFile;
+  String get shareCareUpdate;
+  String get recordVoiceMessage;
+  String get sendVoiceMessage;
+  String get cancelRecording;
+  String get recordingNow;
+  String get micDeniedForVoice;
+  String get kindPhoto;
+  String get kindVideo;
+  String get kindVoice;
+  String get kindFile;
+  String get kindCard;
+  String fileTooLarge(int mb);
+  String get sendingNow;
+  String get messageNotSent;
+  String get openAttachment;
+  String get play;
+  String get pause;
+  String get couldNotLoadFile;
+  String get cardMedicationReminder;
+  String get cardSafetyAlert;
+  String get cardHealthUpdate;
+  String get cardNotFound;
+  String get cardNotShared;
+  String get cardNoData;
+  String stepsCount(int n);
+  String heartRateBpm(int bpm);
+  String sleepDuration(int minutes);
+  String get nothingToShare;
+  String get healthSharingOffHint;
+  String newMessageFrom(String name);
+  String get liveUpdatesPaused;
+  String severityLabel(String severity);
+  String get captionHint;
+  String get demoDataLabel;
+
   // --- Today's schedule & medicines ---
   String get todaysSchedule;
   String get noMedsToday;
@@ -196,6 +252,65 @@ abstract class AppStrings {
   String get missedDoseAlerts;
   String get missedDoseAlertsSubtitle;
 
+  // --- My Profile ---
+  String get myProfile;
+  String get myProfileSubtitle;
+  String get elderAccount;
+  String get caregiverAccount;
+  String memberSince(String date);
+  String get signedInSecurely;
+  String get addPhoto;
+  String get changePhoto;
+  String get chooseFromGallery;
+  String get takePhoto;
+  String get removePhoto;
+  String get photoUpdated;
+  String get photoRemoved;
+  String get uploadingPhoto;
+  String profilePhotoOf(String name);
+  String get couldNotOpenPhotos;
+  String get unsupportedPhoto;
+  String get profileRefreshFailed;
+  String get tryAgain;
+  String get viewAll;
+  String get quickActions;
+  String get statActiveMedicines;
+  String get statTakenToday;
+  String get statTaken30Days;
+  String get statFamilyCaregivers;
+  String get statEldersLinked;
+  String get statActiveAlerts;
+  String get statUnreadNotices;
+  String get statPendingInvites;
+  String get statNoData;
+  String get statCouldNotLoad;
+  String get eldersInYourCare;
+  String get noEldersLinked;
+  String get openCareTeam;
+  String get linked;
+  String get actionTodaysMedicinesSubtitle;
+  String get actionMessagesSubtitle;
+  String get actionEmergencyContactsSubtitle;
+  String get healthData;
+  String get healthDataSubtitle;
+  String get notifications;
+  String get notificationsSubtitle;
+  String get emergencyAlerts;
+  String get emergencyAlertsSubtitle;
+  String get eldersAndInvites;
+  String get eldersAndInvitesSubtitle;
+  String get familyAndCaregivers;
+  String get familyAndCaregiversSubtitle;
+  String get healthProfile;
+  String get healthProfileSubtitle;
+  String get needHelp;
+  String get needHelpSubtitle;
+  String get getHelp;
+  String get talkToSathi;
+  String get talkToSathiSubtitle;
+  String get messageFamily;
+  String get emergencySosSubtitle;
+
   // --- Care team (Find Care) ---
   String get careProviders;
   String serviceLabel(String type);
@@ -221,6 +336,81 @@ abstract class AppStrings {
   String removeProviderMessage(String name);
   String get providerSaved;
   String providerRemoved(String name);
+
+  // --- Health Tracker ---
+  String get healthTrackerTitle;
+  String get healthTrackerSubtitle;
+  String get addRecord;
+  String get viewProfile;
+  String ageYears(int n);
+  String get vitalBloodPressure;
+  String get vitalBloodSugar;
+  String get vitalHeartRate;
+  String get vitalTemperature;
+  String get vitalBloodOxygen;
+  String get noReadingYet;
+  String get sourceManual;
+  String get sourceWatch;
+  String get sourceDemo;
+  String get healthTrends;
+  String get last7Days;
+  String get last30Days;
+  String get noTrendData;
+  String get trendTapHint;
+  String get systolicShort;
+  String get diastolicShort;
+  String get dailyAverage;
+  String get medicationReminders;
+  String get statusPending;
+  String get markAsTaken;
+  String get skipThisDose;
+  String get doseUpdated;
+  String get recentHealthLogs;
+  String get allHealthLogs;
+  String get noHealthLogs;
+  String get loadMore;
+  String get deleteReading;
+  String get deleteReadingTitle;
+  String get deleteReadingMessage;
+  String get readingSaved;
+  String get readingUpdated;
+  String get readingDeleted;
+  String get addReadingTitle;
+  String get editReadingTitle;
+  String get readingType;
+  String valueIn(String unit);
+  String get topNumber;
+  String get bottomNumber;
+  String get measuredAt;
+  String get enterANumber;
+  String get savingReading;
+  String addedByName(String name);
+  String get fromDeviceReadOnly;
+  String get valuesAsRecorded;
+  String get smartwatch;
+  String get watchSteps;
+  String get watchSleep;
+  String get watchWalking;
+  String get watchNotConnected;
+  String get watchNotConnectedCaregiver;
+  String get watchNoData;
+  String get connectWatch;
+  String get manageWatch;
+  String get loadDemoWatch;
+  String get seeExample;
+  String get exitExample;
+  String get exampleNote;
+  String lastSyncedAt(String when);
+  String get notSharedTitle;
+  String notSharedMessage(String name);
+  String get couldNotLoadHealth;
+  String get noLovedOneLinked;
+  String get chooseLovedOne;
+  String get yourLovedOne;
+  String get moreOptions;
+  String get justNow;
+  String get futureTimeNotAllowed;
+  String get temperatureRangeF;
 }
 
 @immutable
@@ -454,6 +644,119 @@ class EnStrings extends AppStrings {
   String callConfirm(String name, {required bool video}) => video ? 'Start a video call with $name?' : 'Call $name?';
 
   @override
+  String get messagesTitle => 'Messages';
+  @override
+  String get searchMessagesHint => 'Search people and messages';
+  @override
+  String get filterAll => 'All';
+  @override
+  String get filterCaregivers => 'Caregivers';
+  @override
+  String get filterElders => 'Elders';
+  @override
+  String get filterSupport => 'Support';
+  @override
+  String get sathiAssistant => 'Sathi Assistant';
+  @override
+  String get sathiAssistantSubtitle => 'Ask for help any time, by voice';
+  @override
+  String get supportNote => 'There is no live support team in the app yet. Sathi Assistant can help with your medicines, reminders and calling your family.';
+  @override
+  String get people => 'People';
+  @override
+  String get noSearchResults => 'Nothing found';
+  @override
+  String get today => 'Today';
+  @override
+  String get yesterday => 'Yesterday';
+  @override
+  String get typingNow => 'typing…';
+  @override
+  String get loadOlderMessages => 'Show earlier messages';
+  @override
+  String get attach => 'Attach';
+  @override
+  String get attachPhoto => 'Photo';
+  @override
+  String get attachCamera => 'Take a photo';
+  @override
+  String get attachVideo => 'Video';
+  @override
+  String get attachFile => 'Document';
+  @override
+  String get shareCareUpdate => 'Share a care update';
+  @override
+  String get recordVoiceMessage => 'Record a voice message';
+  @override
+  String get sendVoiceMessage => 'Send voice message';
+  @override
+  String get cancelRecording => 'Cancel recording';
+  @override
+  String get recordingNow => 'Recording…';
+  @override
+  String get micDeniedForVoice => 'Please allow the microphone to record a voice message.';
+  @override
+  String get kindPhoto => 'Photo';
+  @override
+  String get kindVideo => 'Video';
+  @override
+  String get kindVoice => 'Voice message';
+  @override
+  String get kindFile => 'File';
+  @override
+  String get kindCard => 'Care update';
+  @override
+  String fileTooLarge(int mb) => 'That file is too large. The limit is $mb MB.';
+  @override
+  String get sendingNow => 'Sending…';
+  @override
+  String get messageNotSent => 'The message could not be sent. Please try again.';
+  @override
+  String get openAttachment => 'Open';
+  @override
+  String get play => 'Play';
+  @override
+  String get pause => 'Pause';
+  @override
+  String get couldNotLoadFile => 'This file could not be opened.';
+  @override
+  String get cardMedicationReminder => 'Medication reminder';
+  @override
+  String get cardSafetyAlert => 'Medication safety alert';
+  @override
+  String get cardHealthUpdate => "Today's health";
+  @override
+  String get cardNotFound => 'This is no longer available.';
+  @override
+  String get cardNotShared => 'Health data sharing is turned off.';
+  @override
+  String get cardNoData => 'No readings yet today.';
+  @override
+  String stepsCount(int n) => '$n steps';
+  @override
+  String heartRateBpm(int bpm) => 'Heart rate $bpm bpm';
+  @override
+  String sleepDuration(int minutes) => 'Sleep ${minutes ~/ 60} h ${minutes % 60} min';
+  @override
+  String get nothingToShare => 'There is nothing to share right now.';
+  @override
+  String get healthSharingOffHint => 'Health updates can be shared once health data sharing is turned on in Wearables.';
+  @override
+  String newMessageFrom(String name) => 'New message from $name';
+  @override
+  String get liveUpdatesPaused => 'Reconnecting… new messages may be delayed.';
+  @override
+  String severityLabel(String severity) => switch (severity) {
+    'URGENT' => 'Urgent',
+    'WARNING' => 'Warning',
+    _ => 'For your information',
+  };
+  @override
+  String get captionHint => 'Add a message (optional)';
+  @override
+  String get demoDataLabel => 'Demo data';
+
+  @override
   String get todaysSchedule => "Today's Schedule";
   @override
   String get noMedsToday => 'No medicines scheduled for today.';
@@ -549,6 +852,121 @@ class EnStrings extends AppStrings {
   String get missedDoseAlertsSubtitle => 'Get notified when a linked elder misses a scheduled dose.';
 
   @override
+  String get myProfile => 'My Profile';
+  @override
+  String get myProfileSubtitle => 'Your account, care and preferences';
+  @override
+  String get elderAccount => 'Elder account';
+  @override
+  String get caregiverAccount => 'Caregiver account';
+  @override
+  String memberSince(String date) => 'Member since $date';
+  @override
+  String get signedInSecurely => 'Signed in securely';
+  @override
+  String get addPhoto => 'Add photo';
+  @override
+  String get changePhoto => 'Change photo';
+  @override
+  String get chooseFromGallery => 'Choose from gallery';
+  @override
+  String get takePhoto => 'Take a photo';
+  @override
+  String get removePhoto => 'Remove photo';
+  @override
+  String get photoUpdated => 'Photo updated';
+  @override
+  String get photoRemoved => 'Photo removed';
+  @override
+  String get uploadingPhoto => 'Saving your photo…';
+  @override
+  String profilePhotoOf(String name) => 'Profile photo of $name';
+  @override
+  String get couldNotOpenPhotos => 'Could not open your photos. Please check the app permission and try again.';
+  @override
+  String get unsupportedPhoto => 'Please choose a JPEG, PNG or WebP photo.';
+  @override
+  String get profileRefreshFailed => 'Could not refresh your profile. Showing your saved details.';
+  @override
+  String get tryAgain => 'Try again';
+  @override
+  String get viewAll => 'View all';
+  @override
+  String get quickActions => 'Quick actions';
+  @override
+  String get statActiveMedicines => 'Active medicines';
+  @override
+  String get statTakenToday => 'Taken today';
+  @override
+  String get statTaken30Days => 'Taken (30 days)';
+  @override
+  String get statFamilyCaregivers => 'Family caregivers';
+  @override
+  String get statEldersLinked => 'Elders linked';
+  @override
+  String get statActiveAlerts => 'Active alerts';
+  @override
+  String get statUnreadNotices => 'Unread notices';
+  @override
+  String get statPendingInvites => 'Pending invites';
+  @override
+  String get statNoData => 'No doses yet';
+  @override
+  String get statCouldNotLoad => 'Could not load. Tap to try again.';
+  @override
+  String get eldersInYourCare => 'Elders in your care';
+  @override
+  String get noEldersLinked => 'No elders linked yet. Invite an elder from the Elders tab to see their care here.';
+  @override
+  String get openCareTeam => 'Open care team';
+  @override
+  String get linked => 'Linked';
+  @override
+  String get actionTodaysMedicinesSubtitle => 'Your schedule for today';
+  @override
+  String get actionMessagesSubtitle => 'Chat or call your family';
+  @override
+  String get actionEmergencyContactsSubtitle => 'Who we call in an emergency';
+  @override
+  String get healthData => 'Health data';
+  @override
+  String get healthDataSubtitle => 'Steps, heart rate and more';
+  @override
+  String get notifications => 'Notifications';
+  @override
+  String get notificationsSubtitle => 'Missed doses and updates';
+  @override
+  String get emergencyAlerts => 'Emergency alerts';
+  @override
+  String get emergencyAlertsSubtitle => 'SOS from your elders';
+  @override
+  String get eldersAndInvites => 'Elders & invites';
+  @override
+  String get eldersAndInvitesSubtitle => 'Manage family links';
+  @override
+  String get familyAndCaregivers => 'Family & caregivers';
+  @override
+  String get familyAndCaregiversSubtitle => 'Who can see your care';
+  @override
+  String get healthProfile => 'Health profile';
+  @override
+  String get healthProfileSubtitle => 'Allergies, kidney and liver health';
+  @override
+  String get needHelp => 'Need help?';
+  @override
+  String get needHelpSubtitle => 'Sathi and your family are here for you.';
+  @override
+  String get getHelp => 'Get help';
+  @override
+  String get talkToSathi => 'Talk to Sathi';
+  @override
+  String get talkToSathiSubtitle => 'Ask the voice assistant anything';
+  @override
+  String get messageFamily => 'Message your family';
+  @override
+  String get emergencySosSubtitle => 'Alert your family right away';
+
+  @override
   String get careProviders => 'Care Providers';
   @override
   String serviceLabel(String type) => switch (type) {
@@ -604,6 +1022,154 @@ class EnStrings extends AppStrings {
   String get providerSaved => 'Care provider saved';
   @override
   String providerRemoved(String name) => '$name removed';
+
+  // --- Health Tracker ---
+  @override
+  String get healthTrackerTitle => 'Health Tracker';
+  @override
+  String get healthTrackerSubtitle => 'Readings, trends and medicines in one place';
+  @override
+  String get addRecord => 'Add Record';
+  @override
+  String get viewProfile => 'View Profile';
+  @override
+  String ageYears(int n) => 'Age $n';
+  @override
+  String get vitalBloodPressure => 'Blood Pressure';
+  @override
+  String get vitalBloodSugar => 'Blood Sugar';
+  @override
+  String get vitalHeartRate => 'Heart Rate';
+  @override
+  String get vitalTemperature => 'Temperature';
+  @override
+  String get vitalBloodOxygen => 'Blood Oxygen (SpO2)';
+  @override
+  String get noReadingYet => 'No reading yet';
+  @override
+  String get sourceManual => 'Manual';
+  @override
+  String get sourceWatch => 'Watch';
+  @override
+  String get sourceDemo => 'Demo';
+  @override
+  String get healthTrends => 'Health Trends';
+  @override
+  String get last7Days => 'Last 7 Days';
+  @override
+  String get last30Days => 'Last 30 Days';
+  @override
+  String get noTrendData => 'No readings in this period yet.';
+  @override
+  String get trendTapHint => 'Tap or drag on the graph to see a day. Days without readings are left blank.';
+  @override
+  String get systolicShort => 'Systolic';
+  @override
+  String get diastolicShort => 'Diastolic';
+  @override
+  String get dailyAverage => 'Daily average';
+  @override
+  String get medicationReminders => 'Medication Reminders';
+  @override
+  String get statusPending => 'Pending';
+  @override
+  String get markAsTaken => 'Mark as taken';
+  @override
+  String get skipThisDose => 'Skip this dose';
+  @override
+  String get doseUpdated => 'Medicine updated';
+  @override
+  String get recentHealthLogs => 'Recent Health Logs';
+  @override
+  String get allHealthLogs => 'All Health Logs';
+  @override
+  String get noHealthLogs => 'No readings recorded yet. Tap Add Record to write one down.';
+  @override
+  String get loadMore => 'Load more';
+  @override
+  String get deleteReading => 'Delete';
+  @override
+  String get deleteReadingTitle => 'Delete this reading?';
+  @override
+  String get deleteReadingMessage => 'It will be removed from the health record for everyone in the family.';
+  @override
+  String get readingSaved => 'Reading saved';
+  @override
+  String get readingUpdated => 'Reading updated';
+  @override
+  String get readingDeleted => 'Reading deleted';
+  @override
+  String get addReadingTitle => 'Add a reading';
+  @override
+  String get editReadingTitle => 'Edit reading';
+  @override
+  String get readingType => 'What did you measure?';
+  @override
+  String valueIn(String unit) => 'Value ($unit)';
+  @override
+  String get topNumber => 'Top number (systolic)';
+  @override
+  String get bottomNumber => 'Bottom number (diastolic)';
+  @override
+  String get measuredAt => 'When was it measured?';
+  @override
+  String get enterANumber => 'Please enter a number.';
+  @override
+  String get savingReading => 'Saving…';
+  @override
+  String addedByName(String name) => 'Added by $name';
+  @override
+  String get fromDeviceReadOnly => 'From a device — cannot be edited here';
+  @override
+  String get valuesAsRecorded => 'Values are shown exactly as recorded. Please ask a doctor what they mean for you.';
+  @override
+  String get smartwatch => 'Smartwatch';
+  @override
+  String get watchSteps => 'Steps';
+  @override
+  String get watchSleep => 'Sleep';
+  @override
+  String get watchWalking => 'Walking';
+  @override
+  String get watchNotConnected => 'No smartwatch connected. Readings can still be added by hand.';
+  @override
+  String get watchNotConnectedCaregiver => 'No smartwatch connected yet.';
+  @override
+  String get watchNoData => 'The watch has not sent these readings yet.';
+  @override
+  String get connectWatch => 'Connect a watch';
+  @override
+  String get manageWatch => 'Watch details';
+  @override
+  String get loadDemoWatch => 'Load demo watch data';
+  @override
+  String get seeExample => 'See an example';
+  @override
+  String get exitExample => 'Back to real readings';
+  @override
+  String get exampleNote => 'This is a made-up example to show what the page looks like. It is not saved and describes nobody.';
+  @override
+  String lastSyncedAt(String when) => 'Last synced $when';
+  @override
+  String get notSharedTitle => 'Health readings are not shared';
+  @override
+  String notSharedMessage(String name) => '$name has not chosen to share health readings with family yet. They can turn it on in Wearables.';
+  @override
+  String get couldNotLoadHealth => 'Could not load health readings.';
+  @override
+  String get noLovedOneLinked => 'Link with a loved one to see their health readings.';
+  @override
+  String get chooseLovedOne => 'Choose a loved one';
+  @override
+  String get yourLovedOne => 'Your loved one';
+  @override
+  String get moreOptions => 'More options';
+  @override
+  String get justNow => 'Just now';
+  @override
+  String get futureTimeNotAllowed => 'The time of the reading cannot be in the future.';
+  @override
+  String get temperatureRangeF => 'Please check the value. It should be between 86 and 113 °F.';
 }
 
 @immutable
@@ -836,6 +1402,119 @@ class HiStrings extends AppStrings {
   String callConfirm(String name, {required bool video}) => video ? '$name को वीडियो कॉल करें?' : '$name को कॉल करें?';
 
   @override
+  String get messagesTitle => 'संदेश';
+  @override
+  String get searchMessagesHint => 'लोग और संदेश खोजें';
+  @override
+  String get filterAll => 'सभी';
+  @override
+  String get filterCaregivers => 'देखभाल करने वाले';
+  @override
+  String get filterElders => 'बुज़ुर्ग';
+  @override
+  String get filterSupport => 'सहायता';
+  @override
+  String get sathiAssistant => 'साथी सहायक';
+  @override
+  String get sathiAssistantSubtitle => 'कभी भी बोलकर मदद माँगें';
+  @override
+  String get supportNote => 'ऐप में अभी कोई लाइव सहायता टीम नहीं है। साथी सहायक दवाओं, रिमाइंडर और परिवार को कॉल करने में मदद कर सकता है।';
+  @override
+  String get people => 'लोग';
+  @override
+  String get noSearchResults => 'कुछ नहीं मिला';
+  @override
+  String get today => 'आज';
+  @override
+  String get yesterday => 'कल';
+  @override
+  String get typingNow => 'लिख रहे हैं…';
+  @override
+  String get loadOlderMessages => 'पुराने संदेश देखें';
+  @override
+  String get attach => 'जोड़ें';
+  @override
+  String get attachPhoto => 'फ़ोटो';
+  @override
+  String get attachCamera => 'फ़ोटो खींचें';
+  @override
+  String get attachVideo => 'वीडियो';
+  @override
+  String get attachFile => 'दस्तावेज़';
+  @override
+  String get shareCareUpdate => 'देखभाल की जानकारी भेजें';
+  @override
+  String get recordVoiceMessage => 'आवाज़ संदेश रिकॉर्ड करें';
+  @override
+  String get sendVoiceMessage => 'आवाज़ संदेश भेजें';
+  @override
+  String get cancelRecording => 'रिकॉर्डिंग रद्द करें';
+  @override
+  String get recordingNow => 'रिकॉर्ड हो रहा है…';
+  @override
+  String get micDeniedForVoice => 'आवाज़ संदेश के लिए माइक्रोफ़ोन की अनुमति दें।';
+  @override
+  String get kindPhoto => 'फ़ोटो';
+  @override
+  String get kindVideo => 'वीडियो';
+  @override
+  String get kindVoice => 'आवाज़ संदेश';
+  @override
+  String get kindFile => 'फ़ाइल';
+  @override
+  String get kindCard => 'देखभाल जानकारी';
+  @override
+  String fileTooLarge(int mb) => 'यह फ़ाइल बहुत बड़ी है। सीमा $mb MB है।';
+  @override
+  String get sendingNow => 'भेजा जा रहा है…';
+  @override
+  String get messageNotSent => 'संदेश नहीं भेजा जा सका। कृपया फिर कोशिश करें।';
+  @override
+  String get openAttachment => 'खोलें';
+  @override
+  String get play => 'चलाएँ';
+  @override
+  String get pause => 'रोकें';
+  @override
+  String get couldNotLoadFile => 'यह फ़ाइल नहीं खुल सकी।';
+  @override
+  String get cardMedicationReminder => 'दवा रिमाइंडर';
+  @override
+  String get cardSafetyAlert => 'दवा सुरक्षा चेतावनी';
+  @override
+  String get cardHealthUpdate => 'आज का स्वास्थ्य';
+  @override
+  String get cardNotFound => 'यह अब उपलब्ध नहीं है।';
+  @override
+  String get cardNotShared => 'स्वास्थ्य जानकारी साझा करना बंद है।';
+  @override
+  String get cardNoData => 'आज अभी कोई रीडिंग नहीं है।';
+  @override
+  String stepsCount(int n) => '$n कदम';
+  @override
+  String heartRateBpm(int bpm) => 'धड़कन $bpm bpm';
+  @override
+  String sleepDuration(int minutes) => 'नींद ${minutes ~/ 60} घं ${minutes % 60} मि';
+  @override
+  String get nothingToShare => 'अभी भेजने के लिए कुछ नहीं है।';
+  @override
+  String get healthSharingOffHint => 'वियरेबल्स में स्वास्थ्य जानकारी साझा करना चालू होने पर ही स्वास्थ्य अपडेट भेजे जा सकते हैं।';
+  @override
+  String newMessageFrom(String name) => '$name का नया संदेश';
+  @override
+  String get liveUpdatesPaused => 'फिर से जुड़ रहे हैं… नए संदेश देर से आ सकते हैं।';
+  @override
+  String severityLabel(String severity) => switch (severity) {
+    'URGENT' => 'तुरंत ध्यान दें',
+    'WARNING' => 'चेतावनी',
+    _ => 'जानकारी के लिए',
+  };
+  @override
+  String get captionHint => 'संदेश जोड़ें (वैकल्पिक)';
+  @override
+  String get demoDataLabel => 'डेमो डेटा';
+
+  @override
   String get todaysSchedule => 'आज का शेड्यूल';
   @override
   String get noMedsToday => 'आज के लिए कोई दवा तय नहीं है।';
@@ -931,6 +1610,121 @@ class HiStrings extends AppStrings {
   String get missedDoseAlertsSubtitle => 'जब किसी जुड़े बुज़ुर्ग की तय खुराक छूट जाए, तो सूचना पाएँ।';
 
   @override
+  String get myProfile => 'मेरी प्रोफ़ाइल';
+  @override
+  String get myProfileSubtitle => 'आपका खाता, देखभाल और पसंद';
+  @override
+  String get elderAccount => 'बुज़ुर्ग खाता';
+  @override
+  String get caregiverAccount => 'देखभालकर्ता खाता';
+  @override
+  String memberSince(String date) => '$date से सदस्य';
+  @override
+  String get signedInSecurely => 'सुरक्षित रूप से लॉग इन';
+  @override
+  String get addPhoto => 'फ़ोटो जोड़ें';
+  @override
+  String get changePhoto => 'फ़ोटो बदलें';
+  @override
+  String get chooseFromGallery => 'गैलरी से चुनें';
+  @override
+  String get takePhoto => 'फ़ोटो खींचें';
+  @override
+  String get removePhoto => 'फ़ोटो हटाएँ';
+  @override
+  String get photoUpdated => 'फ़ोटो बदल दी गई';
+  @override
+  String get photoRemoved => 'फ़ोटो हटा दी गई';
+  @override
+  String get uploadingPhoto => 'आपकी फ़ोटो सहेजी जा रही है…';
+  @override
+  String profilePhotoOf(String name) => '$name की प्रोफ़ाइल फ़ोटो';
+  @override
+  String get couldNotOpenPhotos => 'आपकी फ़ोटो नहीं खुल सकीं। कृपया ऐप की अनुमति जाँचें और फिर कोशिश करें।';
+  @override
+  String get unsupportedPhoto => 'कृपया JPEG, PNG या WebP फ़ोटो चुनें।';
+  @override
+  String get profileRefreshFailed => 'प्रोफ़ाइल अपडेट नहीं हो सकी। आपकी सहेजी गई जानकारी दिखाई जा रही है।';
+  @override
+  String get tryAgain => 'फिर कोशिश करें';
+  @override
+  String get viewAll => 'सभी देखें';
+  @override
+  String get quickActions => 'जल्दी के काम';
+  @override
+  String get statActiveMedicines => 'चालू दवाइयाँ';
+  @override
+  String get statTakenToday => 'आज ली गईं';
+  @override
+  String get statTaken30Days => 'ली गईं (30 दिन)';
+  @override
+  String get statFamilyCaregivers => 'परिवार के देखभालकर्ता';
+  @override
+  String get statEldersLinked => 'जुड़े बुज़ुर्ग';
+  @override
+  String get statActiveAlerts => 'चालू अलर्ट';
+  @override
+  String get statUnreadNotices => 'बिना पढ़ी सूचनाएँ';
+  @override
+  String get statPendingInvites => 'बाकी निमंत्रण';
+  @override
+  String get statNoData => 'अभी कोई खुराक नहीं';
+  @override
+  String get statCouldNotLoad => 'लोड नहीं हुआ। फिर कोशिश के लिए टैप करें।';
+  @override
+  String get eldersInYourCare => 'आपकी देखभाल में बुज़ुर्ग';
+  @override
+  String get noEldersLinked => 'अभी कोई बुज़ुर्ग नहीं जुड़े हैं। उनकी देखभाल यहाँ देखने के लिए बुज़ुर्ग टैब से निमंत्रण भेजें।';
+  @override
+  String get openCareTeam => 'देखभाल टीम खोलें';
+  @override
+  String get linked => 'जुड़े हुए';
+  @override
+  String get actionTodaysMedicinesSubtitle => 'आज का आपका समय-सारणी';
+  @override
+  String get actionMessagesSubtitle => 'परिवार से चैट या कॉल करें';
+  @override
+  String get actionEmergencyContactsSubtitle => 'आपातकाल में किसे कॉल करें';
+  @override
+  String get healthData => 'स्वास्थ्य डेटा';
+  @override
+  String get healthDataSubtitle => 'कदम, धड़कन और भी बहुत कुछ';
+  @override
+  String get notifications => 'सूचनाएँ';
+  @override
+  String get notificationsSubtitle => 'छूटी खुराक और अपडेट';
+  @override
+  String get emergencyAlerts => 'आपातकालीन अलर्ट';
+  @override
+  String get emergencyAlertsSubtitle => 'आपके बुज़ुर्गों का SOS';
+  @override
+  String get eldersAndInvites => 'बुज़ुर्ग और निमंत्रण';
+  @override
+  String get eldersAndInvitesSubtitle => 'परिवार के जुड़ाव सँभालें';
+  @override
+  String get familyAndCaregivers => 'परिवार और देखभालकर्ता';
+  @override
+  String get familyAndCaregiversSubtitle => 'आपकी देखभाल कौन देख सकता है';
+  @override
+  String get healthProfile => 'स्वास्थ्य प्रोफ़ाइल';
+  @override
+  String get healthProfileSubtitle => 'एलर्जी, किडनी और लिवर की सेहत';
+  @override
+  String get needHelp => 'मदद चाहिए?';
+  @override
+  String get needHelpSubtitle => 'साथी और आपका परिवार आपके साथ हैं।';
+  @override
+  String get getHelp => 'मदद लें';
+  @override
+  String get talkToSathi => 'साथी से बात करें';
+  @override
+  String get talkToSathiSubtitle => 'आवाज़ सहायक से कुछ भी पूछें';
+  @override
+  String get messageFamily => 'परिवार को संदेश भेजें';
+  @override
+  String get emergencySosSubtitle => 'परिवार को तुरंत सूचित करें';
+
+  @override
   String get careProviders => 'देखभाल टीम';
   @override
   String serviceLabel(String type) => switch (type) {
@@ -985,6 +1779,154 @@ class HiStrings extends AppStrings {
   String get providerSaved => 'सहेजा गया';
   @override
   String providerRemoved(String name) => '$name को हटा दिया गया';
+
+  // --- Health Tracker ---
+  @override
+  String get healthTrackerTitle => 'स्वास्थ्य ट्रैकर';
+  @override
+  String get healthTrackerSubtitle => 'रीडिंग, रुझान और दवाएँ एक जगह';
+  @override
+  String get addRecord => 'रिकॉर्ड जोड़ें';
+  @override
+  String get viewProfile => 'प्रोफ़ाइल देखें';
+  @override
+  String ageYears(int n) => 'उम्र $n';
+  @override
+  String get vitalBloodPressure => 'रक्तचाप';
+  @override
+  String get vitalBloodSugar => 'ब्लड शुगर';
+  @override
+  String get vitalHeartRate => 'हृदय गति';
+  @override
+  String get vitalTemperature => 'तापमान';
+  @override
+  String get vitalBloodOxygen => 'ऑक्सीजन (SpO2)';
+  @override
+  String get noReadingYet => 'अभी कोई रीडिंग नहीं';
+  @override
+  String get sourceManual => 'हाथ से';
+  @override
+  String get sourceWatch => 'घड़ी';
+  @override
+  String get sourceDemo => 'डेमो';
+  @override
+  String get healthTrends => 'स्वास्थ्य रुझान';
+  @override
+  String get last7Days => 'पिछले 7 दिन';
+  @override
+  String get last30Days => 'पिछले 30 दिन';
+  @override
+  String get noTrendData => 'इस अवधि में अभी कोई रीडिंग नहीं।';
+  @override
+  String get trendTapHint => 'किसी दिन को देखने के लिए ग्राफ़ पर टैप करें। जिन दिनों रीडिंग नहीं है, वे खाली हैं।';
+  @override
+  String get systolicShort => 'सिस्टोलिक';
+  @override
+  String get diastolicShort => 'डायस्टोलिक';
+  @override
+  String get dailyAverage => 'दिन का औसत';
+  @override
+  String get medicationReminders => 'दवा रिमाइंडर';
+  @override
+  String get statusPending => 'बाकी';
+  @override
+  String get markAsTaken => 'ली गई चिह्नित करें';
+  @override
+  String get skipThisDose => 'यह खुराक छोड़ें';
+  @override
+  String get doseUpdated => 'दवा अपडेट हुई';
+  @override
+  String get recentHealthLogs => 'हाल के स्वास्थ्य लॉग';
+  @override
+  String get allHealthLogs => 'सभी स्वास्थ्य लॉग';
+  @override
+  String get noHealthLogs => 'अभी कोई रीडिंग दर्ज नहीं। लिखने के लिए रिकॉर्ड जोड़ें दबाएँ।';
+  @override
+  String get loadMore => 'और देखें';
+  @override
+  String get deleteReading => 'हटाएँ';
+  @override
+  String get deleteReadingTitle => 'यह रीडिंग हटाएँ?';
+  @override
+  String get deleteReadingMessage => 'यह परिवार के सभी लोगों के स्वास्थ्य रिकॉर्ड से हट जाएगी।';
+  @override
+  String get readingSaved => 'रीडिंग सहेजी गई';
+  @override
+  String get readingUpdated => 'रीडिंग बदली गई';
+  @override
+  String get readingDeleted => 'रीडिंग हटाई गई';
+  @override
+  String get addReadingTitle => 'रीडिंग जोड़ें';
+  @override
+  String get editReadingTitle => 'रीडिंग बदलें';
+  @override
+  String get readingType => 'आपने क्या मापा?';
+  @override
+  String valueIn(String unit) => 'मान ($unit)';
+  @override
+  String get topNumber => 'ऊपरी संख्या (सिस्टोलिक)';
+  @override
+  String get bottomNumber => 'निचली संख्या (डायस्टोलिक)';
+  @override
+  String get measuredAt => 'कब मापा गया?';
+  @override
+  String get enterANumber => 'कृपया एक संख्या लिखें।';
+  @override
+  String get savingReading => 'सहेजा जा रहा है…';
+  @override
+  String addedByName(String name) => '$name ने जोड़ा';
+  @override
+  String get fromDeviceReadOnly => 'डिवाइस से — यहाँ बदली नहीं जा सकती';
+  @override
+  String get valuesAsRecorded => 'मान वैसे ही दिखाए गए हैं जैसे दर्ज हुए। इनका मतलब डॉक्टर से पूछें।';
+  @override
+  String get smartwatch => 'स्मार्टवॉच';
+  @override
+  String get watchSteps => 'कदम';
+  @override
+  String get watchSleep => 'नींद';
+  @override
+  String get watchWalking => 'चलना';
+  @override
+  String get watchNotConnected => 'कोई स्मार्टवॉच नहीं जुड़ी। रीडिंग फिर भी हाथ से जोड़ी जा सकती हैं।';
+  @override
+  String get watchNotConnectedCaregiver => 'अभी कोई स्मार्टवॉच नहीं जुड़ी।';
+  @override
+  String get watchNoData => 'घड़ी ने अभी ये रीडिंग नहीं भेजीं।';
+  @override
+  String get connectWatch => 'घड़ी जोड़ें';
+  @override
+  String get manageWatch => 'घड़ी का विवरण';
+  @override
+  String get loadDemoWatch => 'डेमो घड़ी डेटा लोड करें';
+  @override
+  String get seeExample => 'उदाहरण देखें';
+  @override
+  String get exitExample => 'असली रीडिंग पर लौटें';
+  @override
+  String get exampleNote => 'यह पेज कैसा दिखेगा, यह दिखाने के लिए बनाया गया उदाहरण है। यह सहेजा नहीं जाता और किसी व्यक्ति का नहीं है।';
+  @override
+  String lastSyncedAt(String when) => 'आखिरी सिंक $when';
+  @override
+  String get notSharedTitle => 'स्वास्थ्य रीडिंग साझा नहीं की गई हैं';
+  @override
+  String notSharedMessage(String name) => '$name ने अभी परिवार के साथ स्वास्थ्य रीडिंग साझा नहीं की है। वे इसे वियरेबल्स में चालू कर सकते हैं।';
+  @override
+  String get couldNotLoadHealth => 'स्वास्थ्य रीडिंग लोड नहीं हो सकीं।';
+  @override
+  String get noLovedOneLinked => 'स्वास्थ्य रीडिंग देखने के लिए किसी अपने से जुड़ें।';
+  @override
+  String get chooseLovedOne => 'किसी अपने को चुनें';
+  @override
+  String get yourLovedOne => 'आपके अपने';
+  @override
+  String get moreOptions => 'और विकल्प';
+  @override
+  String get justNow => 'अभी';
+  @override
+  String get futureTimeNotAllowed => 'रीडिंग का समय भविष्य का नहीं हो सकता।';
+  @override
+  String get temperatureRangeF => 'कृपया मान जाँचें। यह 86 से 113 °F के बीच होना चाहिए।';
 }
 
 class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {

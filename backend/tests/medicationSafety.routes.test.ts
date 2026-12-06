@@ -258,7 +258,7 @@ describe('medication safety: side-effect reports', () => {
     expect(res.body.associations[0]).toMatchObject({ basis: 'KNOWLEDGE_BASE_SIDE_EFFECT', verification: 'UNVERIFIED' });
     expect(res.body.associations[0].detail).toMatch(/not been clinically verified/);
     expect(res.body.caveat).toMatch(/do not mean the medicine caused/);
-    expect(res.body.message).toMatch(/Don't stop or change any medicine on your own/);
+    expect(res.body.message).toMatch(/Don't stop, skip or change any medicine on your own/);
   });
 
   it('still records the report when the AI service is down', async () => {
@@ -303,7 +303,7 @@ describe('medication safety: voice', () => {
 
     const res = await request(app).post('/api/voice/process').set(auth(elderToken)).send({ transcript: 'I feel dizzy after my medicine' });
     expect(res.body.action).toBeNull();
-    expect(res.body.response).toMatch(/recorded this/);
+    expect(res.body.response).toMatch(/I've recorded dizziness/);
     expect(medicationSafety.reports[0]).toMatchObject({ channel: 'VOICE', isEmergency: false, matchedSymptoms: ['dizziness'] });
     expect([...voice.interactions.values()].at(-1)?.intentType).toBe('SIDE_EFFECT_REPORT');
   });

@@ -13,6 +13,8 @@ psycopg[binary]>=3.2,<4.0
 
 # Phase 13: gated PDF ingestion (app/ingestion)
 pypdf>=5.0,<7.0
+pdfplumber>=0.11,<0.12  # word coordinates for the NFI appendix tables (app/ingestion/nfi.py)
 
 # test
 pytest>=8.3,<9.0
+fastembed>=0.4,<1.0  # free local embeddings (EMBEDDING_PROVIDER=local)

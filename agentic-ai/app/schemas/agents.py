@@ -21,7 +21,7 @@ class SymptomTerm(BaseModel):
 
 class AgentRequest(BaseModel):
     elder_id: str
-    mode: Literal["medicine_query", "caregiver_insight", "general_question", "medicine_information", "side_effect_lookup"]
+    mode: Literal["medicine_query", "caregiver_insight", "general_question", "medicine_information", "side_effect_lookup", "interaction_lookup"]
     query: str | None = None
     language: str = "en"
     #: medicine_information mode.
@@ -38,6 +38,12 @@ class Citation(BaseModel):
     page: str | None = None
     section: str | None = None
     verification_status: Literal["verified", "unverified"]
+    jurisdiction: str | None = None
+    publication_date: str | None = None
+    version: str | None = None
+    url: str | None = None
+    notice: str | None = None
+    chapter: str | None = None
 
 
 class InformationSection(BaseModel):
@@ -68,6 +74,26 @@ class SideEffectMatch(BaseModel):
     citation: Citation
 
 
+class InteractionMention(BaseModel):
+    """One of the elder's medicines whose label text names another of their medicines. Evidence for
+    a person to check (unverified unless the source is verified) — not an interaction verdict."""
+
+    medicine_id: str
+    other_medicine_id: str
+    matched_term: str
+    excerpt: str
+    citation: Citation
+
+
+class SafetySnapshot(BaseModel):
+    """The deterministic safety engine's result as Node computed it — passed through, never re-judged."""
+
+    status: str | None = None
+    status_label: str | None = None
+    open_concerns: list[dict] = Field(default_factory=list)
+    caveat: str | None = None
+
+
 class AgentResponse(BaseModel):
     success: bool = True
     type: Literal["information", "action"] = "information"
@@ -83,3 +109,8 @@ class AgentResponse(BaseModel):
     conflicts: list[str] = Field(default_factory=list)
     information: MedicineInformation | None = None
     side_effect_matches: list[SideEffectMatch] = Field(default_factory=list)
+    # Phase 17 (all optional / additive):
+    interaction_mentions: list[InteractionMention] = Field(default_factory=list)
+    #: Which categories of the elder's own data the answer used (transparency; no values).
+    patient_context_used: list[str] = Field(default_factory=list)
+    safety: SafetySnapshot | None = None
