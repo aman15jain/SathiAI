@@ -180,7 +180,6 @@ class _SafetySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (medicineId: medicine.id, elderId: elderId);
     final overview = ref.watch(medicineOverviewProvider(key));
-    final information = ref.watch(medicineInformationProvider(key));
     final text = Theme.of(context).textTheme;
 
     return Column(
@@ -194,8 +193,6 @@ class _SafetySection extends ConsumerWidget {
           data: (o) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SafetyStatusCard(status: o.status, caveat: o.caveat),
-              const SizedBox(height: 12),
               for (final c in o.concerns) ConcernCard(concern: c, onTap: () => showConcernDetails(context, c)),
               Row(
                 children: [
@@ -211,14 +208,6 @@ class _SafetySection extends ConsumerWidget {
               PrescriptionComparisonCard(overview: o),
             ],
           ),
-        ),
-        const SizedBox(height: 20),
-        Text('About this medicine', style: text.titleLarge),
-        const SizedBox(height: 8),
-        information.when(
-          loading: () => const CareInlineLoading(),
-          error: (e, _) => const CareInlineError(message: "Medicine information isn't available right now. Your safety check above is not affected."),
-          data: (info) => MedicineInformationView(information: info),
         ),
         if (!readOnly) ...[
           const SizedBox(height: 16),

@@ -88,6 +88,40 @@ class CitationLines extends StatelessWidget {
   }
 }
 
+/// What the elder actually said or typed when reporting a side effect (their own words), or null.
+/// The backend stores it in the detail as: Reported (voice): "I feel dizzy". (advice follows)
+String? reportedWords(MedicationConcern c) {
+  if (c.type != 'SIDE_EFFECT_REPORTED') return null;
+  const marker = ': "';
+  final start = c.detail.indexOf(marker);
+  if (start < 0) return null;
+  final from = start + marker.length;
+  final end = c.detail.indexOf('". ', from);
+  final words = (end < 0 ? c.detail.substring(from).replaceAll(RegExp(r'"$'), '') : c.detail.substring(from, end)).trim();
+  return words.isEmpty ? null : words;
+}
+
+/// One short line for a concern that needs professional review, e.g. "6 doses of Vicks missed in
+/// the past 7 days" or "Side effect reported". Everything else is in the details sheet.
+String concernSummary(MedicationConcern c) {
+  switch (c.type) {
+    case 'REPEATED_MISSED_DOSES':
+      final count = c.evidence['missedCount'];
+      final days = c.evidence['windowDays'];
+      final name = c.title.contains(' of ') ? c.title.split(' of ').last : 'a medicine';
+      if (count is int && days is int) {
+        return '$count ${count == 1 ? 'dose' : 'doses'} of $name missed in the past $days days';
+      }
+      return c.title;
+    case 'SIDE_EFFECT_REPORTED':
+      return 'Side effect reported';
+    case 'EMERGENCY_SYMPTOMS_REPORTED':
+      return 'Emergency symptoms reported';
+    default:
+      return c.title;
+  }
+}
+
 class ConcernCard extends StatelessWidget {
   const ConcernCard({super.key, required this.concern, this.onAcknowledge, this.onResolve, this.onTap});
 
@@ -124,10 +158,19 @@ class ConcernCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: CareSpacing.sm),
-            Text(concern.title, style: text.titleMedium),
-            const SizedBox(height: CareSpacing.xs),
-            Text(concern.detail, style: text.bodyMedium),
-            CitationLines(citations: concern.citations),
+            if (concern.requiresProfessionalReview)
+              // Crisp one-liner; the full explanation, times and reasons live behind "View details".
+              Text(concernSummary(concern), style: text.titleMedium)
+            else ...[
+              Text(concern.title, style: text.titleMedium),
+              const SizedBox(height: CareSpacing.xs),
+              Text(concern.detail, style: text.bodyMedium),
+              CitationLines(citations: concern.citations),
+            ],
+            if (reportedWords(concern) case final words?) ...[
+              const SizedBox(height: CareSpacing.xs),
+              Text('"$words"', style: text.bodyLarge),
+            ],
             if (onAcknowledge != null || onResolve != null) ...[
               const SizedBox(height: CareSpacing.sm),
               Wrap(
