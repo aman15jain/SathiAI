@@ -1,11 +1,15 @@
 from app.agents.caregiver_insight_agent import CaregiverInsightAgent
+from app.agents.conditions import find_condition
 from app.agents.general_question_agent import GeneralQuestionAgent
-from app.agents.language_cues import mentions_medicine
+from app.agents.health_question_agent import HealthQuestionAgent
+from app.agents.indian_brands import find_brands
+from app.agents.language_cues import mentions_medicine, with_english_cues, with_english_names
 from app.agents.medicine_agent import MedicineAgent
 from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_label_interactions, find_side_effect_mentions
 from langchain_core.language_models import BaseChatModel
 
 from app.llm.provider import LlmProvider
+from app.rag.hybrid import detect_intent_sections
 from app.rag.retriever import MedicineKnowledgeRetriever
 from app.schemas.agents import AgentRequest, AgentResponse, MedicineInformation
 from app.tools.caregiver_insight_tool import CaregiverInsightContextTool
@@ -29,20 +33,31 @@ class Orchestrator:
         self._retriever = retriever
         self._medicine_agent = MedicineAgent(MedicineContextTool(node_client), llm, retriever, MedicationSafetyContextTool(node_client))
         self._general_question_agent = GeneralQuestionAgent(chat_model, retriever.catalog)
+        self._health_question_agent = HealthQuestionAgent(self._general_question_agent, retriever.catalog, MedicationSafetyContextTool(node_client))
         self._caregiver_insight_agent = CaregiverInsightAgent(CaregiverInsightContextTool(node_client), llm)
 
     async def handle(self, request: AgentRequest) -> AgentResponse:
         if request.mode == "medicine_query":
-            query = request.query or ""
+            query = with_english_names(request.query or "")
             if not request.use_patient_context:
                 return await self._medicine_agent.answer_information(request.elder_id, query, request.language, use_patient_context=False)
             return await self._medicine_agent.answer(request.elder_id, query, request.language)
         if request.mode == "general_question":
-            query = request.query or ""
+            query = with_english_names(request.query or "")
             # Medicine questions always go through retrieval, validation and the elder's own context,
             # never to free conversation, whichever provider is answering.
-            if mentions_medicine(query) or self._retriever.catalog.identify(query).found:
-                return await self._medicine_agent.answer_information(request.elder_id, query, request.language, request.use_patient_context)
+            named = self._retriever.catalog.identify(query).found or bool(find_brands(query))
+            condition = None if named else find_condition(query)
+            # "Which medicine for asthma?", "I have acidity": about a health problem. A question about
+            # side effects, warnings or interactions is still a medicine question.
+            if condition and not (mentions_medicine(query) and detect_intent_sections(with_english_cues(query)) not in ([], ["uses"])):
+                return await self._health_question_agent.answer(
+                    request.elder_id, condition, query, request.language, request.history, request.use_patient_context
+                )
+            if named or mentions_medicine(query):
+                answer = await self._medicine_agent.try_information(request.elder_id, query, request.language, request.use_patient_context, talk=True)
+                if answer is not None:
+                    return answer
             return await self._general_question_agent.answer(query, request.language, request.history)
         if request.mode == "medicine_information":
             # Deterministic catalog lookup — no vector search, no model call.

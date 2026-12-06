@@ -102,7 +102,6 @@ class _WearablesScreenState extends ConsumerState<WearablesScreen> {
                 loading: () => [const SizedBox(height: 120, child: Center(child: CareInlineLoading()))],
                 error: (e, _) => [CareErrorState(message: wearableErrorMessage(e), onRetry: () => refreshWearables(ref))],
                 data: (s) => [
-                  if (s.demoMode) ...[DemoDataBanner(label: s.demoLabel ?? 'DEMO DATA – NOT REAL HEALTH READINGS'), const SizedBox(height: CareSpacing.md)],
                   _ConnectionCard(
                     status: s,
                     isElder: _isElder,

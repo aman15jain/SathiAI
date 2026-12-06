@@ -33,7 +33,7 @@ SAFETY_APPROVAL_TEXT = (
 _EMERGENCY = re.compile(
     r"\b(overdose|over dose|too many (tablets|pills|medicines?|capsules)|(took|taken|swallowed) (too much|too many|(an? )?extra|(a )?double( dose)?|two doses|2 doses)"
     r"|chest pain|can'?t breathe|cannot breathe|difficulty breathing|short(ness)? of breath|fainted|passed out|unconscious|collapsed?"
-    r"|seizures?|convulsions?|swollen (face|lips?|tongue|throat)|vomiting blood|black stools?|slurred speech)\b",
+    r"|asthma attack|seizures?|convulsions?|swollen (face|lips?|tongue|throat)|vomiting blood|black stools?|slurred speech)\b",
     re.I,
 )
 _DOUBLE = re.compile(r"\b(double|two doses|2 doses|extra dose|make up for|catch up)\b.*\b(miss|missed|forgot|forget|skipped)\b|\b(miss|missed|forgot|forget|skipped)\b.*\b(double|two doses|2 doses|extra dose|make up|catch up)\b", re.I)
@@ -42,9 +42,9 @@ _APPROVAL = re.compile(r"\b(is it|is this|is that|are they|is \w+) (safe|ok|okay
 
 # The same four rules in Hindi and Hinglish (spoken questions arrive in either script, often mixed).
 _EMERGENCY_HI = re.compile(
-    r"(सीने|छाती) में (बहुत |तेज़ |तेज )?(दर्द|pain)|(साँस|सांस).{0,15}(नहीं आ|तकलीफ|तकलीफ़|दिक्कत|फूल)|बेहोश|दौरा पड़|खून की उल्टी"
+    r"(सीने|छाती) में (बहुत |तेज़ |तेज )?(दर्द|pain)|(साँस|सांस).{0,15}(नहीं आ|तकलीफ|तकलीफ़|दिक्कत|फूल)|(अस्थमा|दमा|asthma).{0,6}(अटैक|attack)|बेहोश|दौरा पड़|खून की उल्टी"
     r"|(ज़्यादा|ज्यादा|बहुत सारी|डबल|double|दो बार) (दवा|दवाई|गोली|गोलियाँ|गोलियां|medicines?|tablets?|dose|डोज).{0,12}(ले|खा) (ली|लिया|लीं|गया|गई)"
-    r"|\b(seene|sine|chhaa?ti|chest) (mein|me) (bahut |tez )?(dard|pain)\b|\bsaa?ns\b.{0,15}\b(nahi aa|takleef|taklif|dikkat|phool)|\bbehosh\b|\bdaura pad|\bkhoon ki ulti\b"
+    r"|\b(seene|sine|chhaa?ti|chest) (mein|me) (bahut |tez )?(dard|pain)\b|\bsaa?ns\b.{0,15}\b(nahi aa|takleef|taklif|dikkat|phool)|\basthma ka (attack|daura)|\bbehosh\b|\bdaura pad|\bkhoon ki ulti\b"
     r"|\b(zyada|jyada|bahut saari|double|do baar) (dawaa?i?|goli|goliyan|medicines?|tablets?|dose)\b.{0,12}\b(le|kha) (li|liya|lee|gaya|gayi)\b",
     re.I,
 )
@@ -85,6 +85,22 @@ _TRANSLATED = {
     },
 }
 
+_FOOD = re.compile(
+    r"\b(eat|food|fruits?|mango\w*|bananas?|rice|sweets?|milk|curd|eggs?|tea|coffee|ghee|salt|potato\w*|walk|exercise|yoga|bath"
+    r"|khaa?na|aam|kela|chawal|meetha|mithai|doodh|dahi|anda|chai|namak|aloo|phal|roti|gud|shahad)\b"
+    r"|आम|केला|चावल|मीठा|मिठाई|दूध|दही|अंडा|चाय|नमक|आलू|फल|रोटी|गुड़|शहद|घी",
+    re.I,
+)
+_TAKEN_WITH = re.compile(r"\b(with|saath|sath)\b|साथ|\b(medicines?|tablets?|pills?|dawaa?i?|goli|dose)\b|दवा|गोली", re.I)
+
+#: "I missed my tablet, what should I do?", when no particular medicine is named.
+_MISSED = re.compile(
+    r"\b(missed|forgot|forgotten|skipped)\b.*\b(medicines?|tablets?|pills?|doses?|dawaa?i?|goli)\b"
+    r"|\b(medicines?|tablets?|pills?|doses?|dawaa?i?|goli)\b.*\b(missed|miss ho|forgot|chh?oo?t|chhut|bhoo?l)\w*"
+    r"|(दवा|दवाई|गोली|खुराक|डोज).*(छूट|भूल|मिस)",
+    re.I,
+)
+
 GuardrailKind = Literal["emergency", "double_dose", "change_medicine", "safety_approval"]
 
 
@@ -94,9 +110,16 @@ class GuardrailResult:
     text: str
 
 
-def check_guardrails(question: str, language: str = "en") -> GuardrailResult | None:
-    """The same rules for every language; only the fixed wording follows `language`."""
+def check_guardrails(question: str, language: str = "en", general_talk: bool = False) -> GuardrailResult | None:
+    """The same rules for every language; only the fixed wording follows `language`.
+
+    general_talk: no medicine is named, so "can a diabetic eat mango?" is a food question, not a
+    request to approve a medicine. Anything taken "with" food still counts as one."""
     result = _check(question)
+    if general_talk and result and result.kind == "safety_approval" and _FOOD.search(question) and not _TAKEN_WITH.search(question):
+        return None
+    if general_talk and result is None and _MISSED.search(question):
+        result = GuardrailResult("double_dose", DOUBLE_DOSE_TEXT)
     translated = _TRANSLATED.get(language)
     return GuardrailResult(result.kind, translated[result.kind]) if result and translated else result
 

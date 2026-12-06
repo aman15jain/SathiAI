@@ -8,6 +8,8 @@ export interface AiAnswer {
   response: string;
   /** The same answer without the written source reference, for reading aloud. */
   spoken?: string | null;
+  /** Only the model-written conversation part: the part that may be remembered as chat. */
+  chatText?: string | null;
   language: string;
   sources: string[];
   action: null;

@@ -62,6 +62,10 @@ One screen and one endpoint, whichever provider answers. Keys live only in `agen
   `CHAT_FALLBACK_ENABLED=true` the other answers if the first fails or times out.
 - **Medicine questions** always go through the existing RAG retrieval and deterministic checks,
   with either provider. Embeddings are untouched, so nothing is re-embedded.
+- **Health problems** ("I have asthma", "acidity ki dawai batao"): the model gives everyday care
+  advice. Medicines are added as fixed text from a short list per problem (`app/agents/conditions.py`),
+  only when the knowledge base documents that use, never one that matches a recorded allergy. The
+  list and the urgent-sign wording need a clinician's review before production use.
 - **Free conversation** is checked too: an answer containing a medicine name, a dose, an unsafe
   claim or a claim to have done something ("I have called...") is discarded.
 - **Follow-ups:** only earlier free-conversation turns are sent to the model as history, never app

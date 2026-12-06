@@ -61,7 +61,6 @@ class WearableSummaryCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (h.demoMode) ...[DemoDataBanner(label: h.demoLabel ?? 'DEMO DATA – NOT REAL HEALTH READINGS'), const SizedBox(height: CareSpacing.sm)],
         Text(row('Heart rate', hr == null ? null : '${fmtNumber(hr.value)} bpm (${fmtWhen(hr.measuredAt)})'), style: text.bodyLarge),
         Text(row('Steps today', h.today['steps'] == null ? null : fmtNumber(h.today['steps']!)), style: text.bodyLarge),
         Text(row('Walking today', h.today['walkingMinutes'] == null ? null : fmtMinutes(h.today['walkingMinutes']!)), style: text.bodyLarge),

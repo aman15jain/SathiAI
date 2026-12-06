@@ -91,8 +91,8 @@ app, device, platform record id, dedupe key, metadata, synced at). New enum valu
 calories, floors, workouts, sleep sessions with stage breakdowns, respiratory rate, occasional
 blood pressure, glucose, temperature, water, weekly weight/BMI/VO2 max. It is stored in the
 database the first time an elder's health data is read and topped up hourly; disconnecting the demo
-watch stops that. Every screen shows
-**"DEMO DATA – NOT REAL HEALTH READINGS"**, and voice answers start with "This is demo data".
+watch stops that. The app shows no
+demo banner; readings keep their demo source name, and voice answers start with "This is demo data".
 
 Separation guarantees:
 - Records carry `origin` (REAL/DEMO), set only by the server. Demo mode reads only DEMO records;

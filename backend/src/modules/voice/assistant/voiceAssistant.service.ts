@@ -30,7 +30,7 @@ import {
   escapeRegex,
   matchOption,
   parseUtterance,
-  routeCommand,
+  HEALTH_PROBLEM, routeCommand,
   type Command,
   type CommandCategory,
   type DayRef,
@@ -347,7 +347,8 @@ export class VoiceAssistantService {
       case 'SIDE_EFFECT_REPORT': {
         if (role !== 'ELDER') return info('SIDE_EFFECT_REPORT', P.notForYourAccount());
         const result = await this.recordSideEffect(userId, ctx.u.raw, ctx.style);
-        return info('SIDE_EFFECT_REPORT', result?.message ?? P.sideEffectFailed(), ['safety']);
+        const advice = result && !result.isEmergency ? await this.careAdvice(ctx) : null;
+        return info('SIDE_EFFECT_REPORT', [result?.message ?? P.sideEffectFailed(), advice].filter(Boolean).join(' '), ['safety']);
       }
       case 'DOSE_ACTION':
         if (role !== 'ELDER') return info('DOSE_ACTION', P.caregiverCannotMarkDose());
@@ -523,7 +524,7 @@ export class VoiceAssistantService {
     // A medicine the elder doesn't take, named in Hinglish ("Metformin kis kaam aati hai"):
     // ask the knowledge base in English so its keyword rules recognise the question.
     const hinglishName = style === 'hinglish' ? text.match(/^(?:yeh |ye |is |meri |mera )?([a-z][a-z0-9-]{2,}(?: [a-z][a-z0-9-]{2,})?) (?:kis kaam|kis liye|kisliye|ke side effects?|ke baare|ke bare|ki jaankari)/) : null;
-    if (hinglishName?.[1]) return this.askAiAboutMedicine(ctx, hinglishName[1], wantsSideEffects);
+    if (hinglishName?.[1] && !HEALTH_PROBLEM.test(hinglishName[1])) return this.askAiAboutMedicine(ctx, hinglishName[1], wantsSideEffects);
     return this.askAi(ctx, 'MEDICINE_QUERY', ctx.u.raw);
   }
 
@@ -545,10 +546,25 @@ export class VoiceAssistantService {
       const answer = await ai.askGeneralQuestion(ctx.userId, query, ctx.style, { history, usePatientContext: ctx.role === 'ELDER' });
       // Only model-written conversation is remembered: never medicine answers or the person's data.
       if (answer.sources.some((s) => s === 'sarvam' || s === 'gemini')) {
-        ctx.state.chat = [...history, { role: 'user' as const, text: query }, { role: 'assistant' as const, text: answer.response.slice(0, 2000) }].slice(-MAX_CHAT_TURNS);
+        ctx.state.chat = [...history, { role: 'user' as const, text: query }, { role: 'assistant' as const, text: (answer.chatText ?? answer.response).slice(0, 2000) }].slice(-MAX_CHAT_TURNS);
       }
       return answer;
     });
+  }
+
+  /** Everyday care advice after a symptom was recorded. Only the model-written part is used: no
+   * medicine is mentioned, because the symptom may be a side effect of one. */
+  private async careAdvice(ctx: Ctx): Promise<string | null> {
+    if (!this.deps.ai) return null;
+    try {
+      const query = ctx.u.raw;
+      const answer = await this.deps.ai.askGeneralQuestion(ctx.userId, query, ctx.style, { history: [], usePatientContext: false });
+      if (!answer.chatText) return null;
+      ctx.state.chat = [...(ctx.state.chat ?? []), { role: 'user' as const, text: query }, { role: 'assistant' as const, text: answer.chatText.slice(0, 2000) }].slice(-MAX_CHAT_TURNS);
+      return answer.chatText;
+    } catch {
+      return null;
+    }
   }
 
   /** Informational only: whatever the AI says is returned as text, never as an action. */

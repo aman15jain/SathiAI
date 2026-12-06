@@ -109,6 +109,8 @@ class AgentResponse(BaseModel):
     response: str
     #: The same answer without the written source reference, for reading aloud.
     spoken_response: str | None = None
+    #: Only the model-written conversation part, safe to send back as history (no personal data).
+    chat_text: str | None = None
     language: str
     sources: list[str] = Field(default_factory=list)
     # Agents are read-only: they never produce an action for Flutter to execute. Typed `None`, not

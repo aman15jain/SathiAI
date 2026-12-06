@@ -63,6 +63,36 @@ describe('command router: spoken Hindi, Hinglish and mixed script', () => {
     expect(route(text, 'ELDER')).toMatchObject({ category: 'CAREGIVER_QUERY' });
   });
 
+  it.each([
+    'which medicine is good for asthma',
+    'asthma ki dawai batao',
+    'medicine for high blood pressure',
+    'fever medicine',
+    'बुखार की दवा बताओ',
+    'कब्ज की दवा बताओ',
+    "I can't sleep at night",
+    'मुझे नींद नहीं आती',
+    'my medicine is finished',
+    'I missed my tablet, what should I do?',
+    'दवा छूट गई क्या करूँ',
+  ])('sends the health question "%s" to the AI service', (text) => {
+    expect(route(text)).toMatchObject({ category: 'GENERAL_QUESTION' });
+  });
+
+  it.each([
+    ['my BP medicine today', { category: 'MEDICINE_QUERY', name: 'LIST_TODAY' }],
+    ['meri sugar ki dawai batao', { category: 'MEDICINE_QUERY', name: 'LIST_TODAY' }],
+    ['did I take my BP medicine', { category: 'MEDICINE_STATUS', name: 'TAKEN_TODAY' }],
+    ['how did I sleep', { category: 'WEARABLE_QUERY', metric: 'SLEEP' }],
+  ])('still answers "%s" from the person\'s own data', (text, expected) => {
+    expect(route(text)).toMatchObject(expected);
+  });
+
+  it('treats a fall as an emergency, but not falling asleep', () => {
+    expect(route('I fell down').category).toBe('EMERGENCY_SOS');
+    expect(route('I fell asleep late').category).not.toBe('EMERGENCY_SOS');
+  });
+
   it('leaves questions about a reading or a medicine to the AI service', () => {
     expect(route('My BP is high, what should I do?').category).toBe('GENERAL_QUESTION');
     expect(route('Why is my sugar high?').category).toBe('GENERAL_QUESTION');
@@ -110,6 +140,29 @@ describe('assistant conversation', () => {
     const { caregiverToken } = await accounts(app);
     await say(app, caregiverToken)('What is metformin used for?');
     expect(aiOrchestrator.lastGeneralOptions?.usePatientContext).toBe(false);
+  });
+
+  it('adds care advice, never medicines, after recording a symptom, and remembers only that part', async () => {
+    const { app, aiOrchestrator } = buildTestApp();
+    const { elderToken } = await accounts(app);
+    const talk = say(app, elderToken);
+    aiOrchestrator.answerToReturn = {
+      type: 'information',
+      response: 'Please rest. Doctors commonly use Paracetamol.',
+      chatText: 'Please rest.',
+      language: 'en',
+      sources: ['condition:headache', 'sarvam'],
+      action: null,
+    };
+    const reply = await talk('I have a headache');
+    expect(reply).toMatchObject({ category: 'SIDE_EFFECT_REPORT', action: null });
+    expect(reply.response).toMatch(/Please rest\.$/);
+    expect(reply.response).not.toContain('Paracetamol');
+    await talk('since two days');
+    expect(aiOrchestrator.lastGeneralOptions?.history).toEqual([
+      { role: 'user', text: 'I have a headache' },
+      { role: 'assistant', text: 'Please rest.' },
+    ]);
   });
 
   it('falls back to a plain reply when the AI service is down, and commands keep working', async () => {

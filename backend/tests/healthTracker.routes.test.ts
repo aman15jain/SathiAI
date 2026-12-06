@@ -183,8 +183,9 @@ describe('health tracker: devices', () => {
   it('merges device and hand-typed readings; device readings are listed but never editable', async () => {
     const { app, wearables } = buildTestApp();
     const { elderId, et } = await setup(app);
-    await deviceRow(wearables, elderId, 'BLOOD_PRESSURE_SYSTOLIC', 122, 'mmHg', minutesAgo(2));
-    await deviceRow(wearables, elderId, 'BLOOD_PRESSURE_DIASTOLIC', 79, 'mmHg', minutesAgo(2));
+    const bpAt = minutesAgo(2);
+    await deviceRow(wearables, elderId, 'BLOOD_PRESSURE_SYSTOLIC', 122, 'mmHg', bpAt);
+    await deviceRow(wearables, elderId, 'BLOOD_PRESSURE_DIASTOLIC', 79, 'mmHg', bpAt);
     await deviceRow(wearables, elderId, 'HEART_RATE', 66, 'bpm', minutesAgo(1));
     await deviceRow(wearables, elderId, 'BLOOD_OXYGEN', 97, '%', minutesAgo(1));
     await add(app, et, { kind: 'BLOOD_PRESSURE', systolic: 130, diastolic: 85, measuredAt: minutesAgo(30).toISOString() });

@@ -209,7 +209,6 @@ void main() {
       expect(find.text('No smartwatch connected. Readings can still be added by hand.'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('see-example')));
-      expect(find.text('DEMO DATA – NOT REAL HEALTH READINGS'), findsOneWidget);
       expect(find.byKey(const Key('add-health-record')), findsNothing);
       expect(find.text('No reading yet'), findsNothing);
       expect(find.text('Demo'), findsWidgets);
@@ -225,7 +224,6 @@ void main() {
       final h = await pumpApp(tester, restoredSession: _elder);
       h.healthTracker.demoMode = true;
       await _open(tester, '/health');
-      expect(find.text('DEMO DATA – NOT REAL HEALTH READINGS'), findsOneWidget);
       expect(find.byKey(const Key('see-example')), findsNothing);
       await _tap(tester, find.byKey(const Key('load-demo-watch')));
       expect(h.wearables.demoConnects, 1);

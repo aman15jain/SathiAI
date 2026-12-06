@@ -20,31 +20,6 @@ String fmtWhen(DateTime t) {
   return sameDay ? 'today ${DateFormat.jm().format(t)}' : DateFormat('d MMM, h:mm a').format(t);
 }
 
-/// Shown on every screen and card while the backend is in WEARABLE_DEMO_MODE.
-class DemoDataBanner extends StatelessWidget {
-  const DemoDataBanner({super.key, required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: CareSpacing.md, vertical: CareSpacing.sm),
-        decoration: BoxDecoration(color: const Color(0xFFFFF3CD), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE0A100))),
-        child: Row(
-          children: [
-            const Icon(Icons.science_outlined, color: Color(0xFF8A5A00)),
-            const SizedBox(width: CareSpacing.sm),
-            Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF8A5A00), fontSize: 15))),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// A labelled reading. Missing data says so — it is never drawn as 0.
 class MetricTile extends StatelessWidget {
   const MetricTile({super.key, required this.label, this.value, this.unit, this.measuredAt, this.source, this.onTap, this.icon = Icons.monitor_heart_outlined});

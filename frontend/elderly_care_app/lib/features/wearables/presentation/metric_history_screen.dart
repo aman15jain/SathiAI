@@ -46,7 +46,6 @@ class _MetricHistoryScreenState extends ConsumerState<MetricHistoryScreen> {
               loading: () => [const CareInlineLoading()],
               error: (e, _) => [CareErrorState(message: wearableErrorMessage(e))],
               data: (h) => [
-                if (h.demoMode) ...[const DemoDataBanner(label: 'DEMO DATA – NOT REAL HEALTH READINGS'), const SizedBox(height: CareSpacing.md)],
                 if (h.records.isEmpty)
                   Text('$notAvailableText for this period.', style: text.bodyLarge)
                 else ...[

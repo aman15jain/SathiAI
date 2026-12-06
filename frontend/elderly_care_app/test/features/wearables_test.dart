@@ -238,15 +238,14 @@ void main() {
       expect(find.textContaining('does not interpret them or make a diagnosis'), findsOneWidget);
     });
 
-    testWidgets('demo mode is clearly labelled everywhere and Sync Now reloads demo data', (tester) async {
+    testWidgets('demo mode shows no banner, and Sync Now reloads demo data', (tester) async {
       final h = await pumpApp(tester);
       h.wearables
         ..statusToReturn = _status(demo: true)
         ..summaryToReturn = HealthSummary.fromJson(_summaryJson(demo: true));
       await _login(tester, 'elder@example.com');
-      await _scrollTo(tester, find.text('DEMO DATA – NOT REAL HEALTH READINGS'));
       await _openWearables(tester);
-      expect(find.text('DEMO DATA – NOT REAL HEALTH READINGS'), findsWidgets);
+      expect(find.text('DEMO DATA – NOT REAL HEALTH READINGS'), findsNothing);
       await _tap(tester, find.text('Sync Now'));
       expect(h.wearables.demoReloads, 1);
       expect(find.text('Reset demo data'), findsOneWidget);

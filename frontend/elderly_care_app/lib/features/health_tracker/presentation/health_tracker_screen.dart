@@ -243,11 +243,6 @@ class _HealthTrackerScreenState extends ConsumerState<HealthTrackerScreen> {
       }
     } else {
       final name = o.elder.name?.trim().isNotEmpty == true ? o.elder.name! : (isCaregiver ? s.yourLovedOne : user.displayName);
-      if (o.demoLabel != null) {
-        children
-          ..add(DemoDataBanner(label: o.demoLabel!))
-          ..add(const SizedBox(height: CareSpacing.sm));
-      }
       if (example != null) {
         children
           ..add(_ExampleNotice(onExit: () => setState(() => _example = false)))

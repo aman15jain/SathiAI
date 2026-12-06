@@ -161,8 +161,10 @@ Limits:
 
 - These are US labels. Indian products can differ in strengths and excipients, and US brand names
   are not imported.
-- Elders' Indian brand names (Glycomet, Crocin, Ecosprin…) match only through the generic name or
-  ingredients recorded for the medicine.
+- Elders' Indian brand names (Glycomet, Crocin, Ecosprin…) match through the generic name or
+  ingredients recorded for the medicine. In questions, about 40 common ones are also recognised by a
+  fixed table (`app/agents/indian_brands.py`), which needs a pharmacist's review. Combined versions
+  (Telma-H, Pan-D) are never treated as the plain brand.
 - Medicines not in `openfda-medicines.json` have no label until they are added to that list.
 
 ## PDF ingestion with a licensing gate (`agentic-ai/app/ingestion`)

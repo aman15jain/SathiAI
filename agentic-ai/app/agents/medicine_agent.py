@@ -2,6 +2,7 @@ import asyncio
 import re
 
 from app.agents.guardrails import check_guardrails
+from app.agents.indian_brands import find_brands
 from app.agents.language_cues import with_english_cues
 from app.agents.medicine_information import find_label_interactions
 from app.agents.patient_context import (
@@ -30,6 +31,23 @@ from app.tools.medication_context_tool import MedicationSafetyContextTool
 from app.tools.medicine_tool import MedicineContextTool
 from app.tools.node_client import ToolError
 
+_BRAND_CONTAINS = {
+    "en": "{brand} usually contains {names}. Please check the name printed on your strip.",
+    "hi": "{brand} में आम तौर पर {names} होता है। कृपया अपनी पत्ती पर लिखा नाम देख लें।",
+    "hinglish": "{brand} mein aam taur par {names} hota hai. Please apni strip par likha naam dekh lein.",
+}
+_BRAND_COMBINED = {
+    "en": "This {brand} may contain more than one medicine. Please read me the ingredient names printed on the strip, and I'll tell you about them.",
+    "hi": "इस {brand} में एक से ज़्यादा दवाएँ हो सकती हैं। पत्ती पर लिखे दवा के नाम मुझे पढ़कर बताइए, फिर मैं उनके बारे में बताऊँगा।",
+    "hinglish": "Is {brand} mein ek se zyada dawaiyan ho sakti hain. Strip par likhe dawai ke naam mujhe padhkar bataiye, phir main unke baare mein bataunga.",
+}
+_TELL_ME_THE_NAME = {
+    "en": "Which medicine do you mean? Please tell me the name printed on the strip, and I'll tell you about it.",
+    "hi": "आप किस दवा के बारे में पूछ रहे हैं? पत्ती पर लिखा नाम बताइए, फिर मैं उसके बारे में बताऊँगा।",
+    "hinglish": "Aap kis dawai ke baare mein pooch rahe hain? Strip par likha naam bataiye, phir main uske baare mein bataunga.",
+}
+#: "What is Dolo?", "पैरासिटामोल क्या है": answered with what it is for.
+_WHAT_IS = re.compile(r"\b(what is|what's|tell me about|kya (hai|hota|hoti))\b|क्या (है|होता|होती)", re.I)
 _ADHERENCE_KEYWORDS = ("taken", "took", "adherence", "missed", "skip")
 _GENERAL_INFO_KEYWORDS = (
     "what is", "what's", "side effect", "used for", "purpose of", "why do i take", "what does", "tell me about",
@@ -102,14 +120,17 @@ class MedicineAgent:
     async def answer_information(self, elder_id: str, query: str, language: str, use_patient_context: bool = True) -> AgentResponse:
         """A medicine question asked in conversation: the same guardrails, retrieval, validation and
         patient context as `answer`, but never the elder's medicine list as the reply."""
+        result = await self.try_information(elder_id, query, language, use_patient_context)
+        return result or AgentResponse(response=self._llm.compose("medicine_general_info_not_found"), language=language, sources=[], confidence="low")
+
+    async def try_information(self, elder_id: str, query: str, language: str, use_patient_context: bool = True, talk: bool = False) -> AgentResponse | None:
+        """As `answer_information`. With talk=True, None when the question mentions medicines but asks
+        nothing the knowledge base could answer ("my medicine is finished")."""
         guard = check_guardrails(query, lang_of(language))
         if guard is not None:
             return AgentResponse(response=guard.text, language=language, sources=[f"guardrail:{guard.kind}"])
         context = await self._load_context(elder_id) if use_patient_context else None
-        result = await asyncio.to_thread(self._try_general_info, with_english_cues(query), language, context)
-        if result is not None:
-            return result
-        return AgentResponse(response=self._llm.compose("medicine_general_info_not_found"), language=language, sources=[], confidence="low")
+        return await asyncio.to_thread(self._try_general_info, with_english_cues(query), language, context, talk)
 
     async def answer(self, elder_id: str, query: str, language: str) -> AgentResponse:
         guard = check_guardrails(query, lang_of(language))
@@ -193,7 +214,25 @@ class MedicineAgent:
             for m in mentions
         ]
 
-    def _try_general_info(self, query: str, language: str, context: dict | None = None) -> AgentResponse | None:
+    def _try_general_info(self, query: str, language: str, context: dict | None = None, talk: bool = False) -> AgentResponse | None:
+        """Looks a well-known Indian brand ("Dolo 650") up by its generic name. A brand in the elder's own
+        list is left alone: what their record says it contains counts for more."""
+        brands = find_brands(query)
+        if not brands or medicines_named_in(query, elder_medicines(self._retriever.catalog, context)):
+            return self._general_info(query, language, context, talk)
+        lang = lang_of(language)
+        combined = next((b for b in brands if b.combined), None)
+        if combined:
+            return AgentResponse(response=_BRAND_COMBINED[lang].format(brand=combined.name), language=language, sources=["brand_names"], confidence="low")
+        generics = list(dict.fromkeys(g for b in brands for g in b.generics))
+        answer = self._general_info(f"{query} ({' '.join(generics)})", language, context, talk)
+        if answer is None:
+            return None
+        intro = " ".join(_BRAND_CONTAINS[lang].format(brand=b.name, names=join_names(list(b.generics), lang)) for b in brands)
+        spoken = f"{intro} {answer.spoken_response}" if answer.spoken_response else None
+        return answer.model_copy(update={"response": f"{intro} {answer.response}", "spoken_response": spoken, "sources": ["brand_names", *answer.sources]})
+
+    def _general_info(self, query: str, language: str, context: dict | None = None, talk: bool = False) -> AgentResponse | None:
         """A knowledge-base answer, enriched with the elder's own recorded data when available.
         None falls through to the personal-data answers (medicine list / adherence)."""
         lang = lang_of(language)
@@ -239,11 +278,13 @@ class MedicineAgent:
         if not identification.found:
             if context and meds and "interactions" in intents and _ALL_MY_MEDICINES.search(query):
                 return self._all_medicines_interactions(meds, context, language)
+            if talk and not intents and not _mentions_general_info(query):
+                return None
             if context and meds:
                 text = t("which_medicine", lang, names=join_names([m.name for m in meds], lang))
                 return AgentResponse(response=text, language=language, sources=["elder_context:medicines"], confidence="low",
                                      patient_context_used=context_used(context, medicines=True))
-            text = self._llm.compose("medicine_general_info_not_found")
+            text = _TELL_ME_THE_NAME[lang] if talk else self._llm.compose("medicine_general_info_not_found")
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
         if identification.ambiguous:
             text = (
@@ -253,6 +294,8 @@ class MedicineAgent:
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
 
         match = identification.matches[0]
+        if not intents and _WHAT_IS.search(query) and any("uses" in e.sections for e in catalog.entries_for(match.medicine_id)):
+            intents = ["uses"]
         own = medicine_for_catalog_id(meds, match.medicine_id)
 
         if "dosage" in intents and not any(e.source.verified and "dosage" in e.sections for e in catalog.entries_for(match.medicine_id)):

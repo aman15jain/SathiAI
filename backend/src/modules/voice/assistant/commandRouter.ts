@@ -243,6 +243,25 @@ const RELATIVE_DATA =
 // JS \b only knows ASCII word characters, so Devanagari words need an explicit boundary.
 const QUESTION_START = /^(?:(?:what|whats|what's|why|how|when|who|which|is|are|can|could|should|does|do|kya|kyun|kyon|kaise|kab|kaun)\b|(?:क्या|क्यों|कैसे|कब|कौन)(?=\s|$))/;
 
+/** Health problems people ask about. Only used to tell "a medicine for asthma" from "my medicines". */
+export const HEALTH_PROBLEM =
+  /\b(asthma|copd|bp|blood pressure|hypertension|diabet\w*|sugar|cholesterol|thyroid|uric acid|gout|arthritis|gathiya|osteoporosis|(joint|knee|back|neck|leg|body|stomach|muscle) ?(pain|ache)|fever|bukha+r|headache|migraine|dard|pain|cold|cough|kha+nsi|zukam|jukam|sardi|acidity|gas|constipation|kabz|kabj|diarrh?oea|loose motions?|dast|vomiting|ulti|itching|khujli|allergy|an(a)?emia|glaucoma|sleep|neend|weakness|kamzori|chakkar|dizziness)\b|अस्थमा|दमा|बीपी|ब्लड प्रेशर|शुगर|डायबिटीज|मधुमेह|कोलेस्ट्रॉल|थायराइड|गठिया|बुखार|दर्द|खांसी|खाँसी|जुकाम|ज़ुकाम|सर्दी|एसिडिटी|गैस|कब्ज|दस्त|उल्टी|खुजली|एलर्जी|नींद|कमजोरी|कमज़ोरी|चक्कर/;
+const MEDICINE_WORD = /\b(medicines?|medications?|tablets?|pills?|syrup|dawai|dawaiyan|dawa|davai|goli|ilaj|treatment)\b|दवा|गोली|इलाज|मेडिसिन|टैबलेट/;
+/** The person's own medicines, doses or times. */
+const OWN_MEDICINE =
+  /\b(my|meri|mera|mere|apni)\b.{0,25}\b(medicines?|medications?|tablets?|pills?|dawai|dawaiyan|dawa|goli)\b|\b(do i (take|have)|did i|have i|today|aaj|tonight|next|agli|when|kab|missed|remind\w*|history|safety|list|side effects?)\b|(मेरी|मेरे|अपनी).{0,25}(दवा|गोली)|आज|कब(?!्ज)|अगली/;
+const CANT_SLEEP = /\b(can'?t|cannot|can not|unable to|not able to|couldn'?t|don'?t|trouble|difficulty|problem) (in )?(get )?(to )?sleep\w*|\binsomnia\b|\b(neend|nind) (nahi|nahin|na|kyu?o?n nahi)\b(?!.*\b(report|data|kitni|kitne)\b)|नींद (नहीं|क्यों नहीं|न )/;
+const MEDICINE_FINISHED = /\b(medicines?|tablets?|pills|dawai|dawaiyan|dawa|goli)\b.{0,12}\b(is |are |has |have )?(finished|over|run out|khatam|khatm)\b|\b(ran|run|running) out of\b.*\b(medicines?|tablets?|pills)\b|(दवा|दवाई|गोली).{0,10}(खत्म|ख़त्म)/;
+
+/** "I missed my tablet, what should I do?" wants advice, not the list of missed doses. */
+const MISSED_WHAT_NOW = /^(?=.*(\b(missed|miss|forgot|skipped|chhoot|chhut|bhool)|छूट|भूल|मिस))(?=.*(\b(dose|medicines?|tablets?|pills?|dawai|dawa|goli)\b|दवा|गोली|खुराक|डोज)).*(\b(what (to|should i|do i|shall i|can i) do|what now|kya (karu|karun|karoon|karna|karein))\b|क्या कर(ूँ|ूं|ना|ें))/;
+
+/** A health question for the informational AI, which answers with its own safety checks. */
+function isHealthAdvice(text: string): boolean {
+  if (CANT_SLEEP.test(text) || MEDICINE_FINISHED.test(text) || MISSED_WHAT_NOW.test(text)) return true;
+  return MEDICINE_WORD.test(text) && HEALTH_PROBLEM.test(text) && !OWN_MEDICINE.test(text);
+}
+
 export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command {
   const { text, raw } = u;
   if (!text) return { category: 'UNKNOWN' };
@@ -288,7 +307,7 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
   }
 
   // 5. SOS words. Never triggers the SOS itself — only opens the confirmation screen.
-  if (/\b(help me|i need help|need help|help help|emergency|sos|i'?ve fallen|i have fallen|i fell|fallen down|call for help|save me|bachao|bacha lo|madad|madad karo|madad chahiye)\b|^help$|मदद|बचाओ|आपातकाल|इमरजेंसी/.test(text)) {
+  if (/\b(help me|i need help|need help|help help|emergency|sos|i'?ve fallen|i have fallen|i fell(?! (asleep|sick|ill|in love))|fallen down|call for help|save me|bachao|bacha lo|madad|madad karo|madad chahiye)\b|^help$|मदद|बचाओ|आपातकाल|इमरजेंसी/.test(text)) {
     return { category: 'EMERGENCY_SOS', name: 'SOS' };
   }
 
@@ -378,6 +397,9 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
       return { category: 'CAREGIVER_QUERY', name: 'SUMMARY' };
     }
   }
+
+  // 11b. "Which medicine is good for asthma?", "I can't sleep": advice, not the person's own data.
+  if (isHealthAdvice(text)) return { category: 'GENERAL_QUESTION', target: text };
 
   // 12. Medicine status.
   if (/\b(missed|miss|misses|miss hui|miss hua|miss hue|miss ho gayi|miss ho gai|chhoot|chhut|chut gayi|reh gayi|rah gayi)\b|छूट|मिस/.test(text) && /\b(dose|doses|medicine|medicines|medication|dawai|dawa|goli|tablet)\b|दवा|दवाई|खुराक|डोज/.test(text)) {

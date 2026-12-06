@@ -22,6 +22,7 @@ interface AgentHttpResponse {
   type: 'information' | 'action';
   response: string;
   spoken_response?: string | null;
+  chat_text?: string | null;
   language: string;
   sources: string[];
   action: null;
@@ -107,6 +108,7 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
       type: 'information',
       response: data.response,
       spoken: data.spoken_response ?? null,
+      chatText: data.chat_text ?? null,
       language: data.language,
       sources: data.sources,
       action: null,

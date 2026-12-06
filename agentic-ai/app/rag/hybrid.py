@@ -20,6 +20,8 @@ _STOPWORDS = frozenset(
     "the this to was what when which who why will with you your about tell".split()
 )
 _RRF_K = 60
+#: US label text that tells an elder nothing (reporting phone numbers, trial methods, missing tables).
+_BOILERPLATE = re.compile(r"1-800-FDA|medwatch|listed in Table|\bTable \d|clinical trials are conducted", re.I)
 
 #: Question wording -> knowledge-base sections it is asking about.
 INTENT_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -115,11 +117,17 @@ def fuse(
     k: int,
 ) -> list[ScoredChunk]:
     """RRF over the vector ranking and the BM25 ranking, then a deterministic boost for chunks in
-    the section the question asks about. Ties break on chunk id, so ordering is reproducible."""
+    the section the question asks about. Every chunk of that section is a candidate, even when neither
+    ranking found it: short entries ("rheumatoid arthritis, osteoarthritis") share no words with "what
+    is it used for". Boilerplate comes after the section's other chunks. Ties break on chunk id, so ordering is reproducible."""
     vector_rank = [d.id or d.metadata.get("chunk_id", "") for d, _ in vector_hits]
     vector_scores = {d.id or d.metadata.get("chunk_id", ""): s for d, s in vector_hits}
     lexical_rank = [cid for cid, s in sorted(lexical_scores.items(), key=lambda kv: (-kv[1], kv[0])) if s > 0]
     fused = reciprocal_rank_fusion([vector_rank, lexical_rank])
+    for cid in lexical_scores:
+        chunk = index.chunk(cid)
+        if chunk is not None and chunk.metadata.get("section") in intent_sections:
+            fused.setdefault(cid, 0.0)
 
     docs = {d.id or d.metadata.get("chunk_id", ""): d for d, _ in vector_hits}
     out: list[ScoredChunk] = []
@@ -128,6 +136,7 @@ def fuse(
         if doc is None:
             continue
         intent = doc.metadata.get("section") in intent_sections
-        out.append(ScoredChunk(doc, vector_scores.get(cid), lexical_scores.get(cid, 0.0), score + (1.0 if intent else 0.0), intent))
+        boost = 0.0 if not intent else 0.5 if _BOILERPLATE.search(doc.page_content) else 1.0
+        out.append(ScoredChunk(doc, vector_scores.get(cid), lexical_scores.get(cid, 0.0), score + boost, intent))
     out.sort(key=lambda c: (-c.fused_score, c.id))
     return out[:k]

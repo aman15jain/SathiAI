@@ -147,7 +147,8 @@ def assess_confidence(
     asked = [s for s in intent_sections if s in retrieved_sections]
     if intent_sections and not asked:
         return "low", [f"No {', '.join(SECTION_TITLES.get(s, s).lower() for s in intent_sections)} information was found."]
-    strong = (top_similarity is not None and top_similarity >= WEAK_SIMILARITY) or lexical_hit
+    # The medicine is already identified, so its own section on the asked topic is a match by itself.
+    strong = bool(asked) or (top_similarity is not None and top_similarity >= WEAK_SIMILARITY) or lexical_hit
     if not strong:
         return "low", ["The best match was weak."]
     if not verified:
