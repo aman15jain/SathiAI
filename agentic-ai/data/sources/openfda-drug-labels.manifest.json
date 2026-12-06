@@ -1,0 +1,13 @@
+{
+  "source_id": "openfda-drug-labels",
+  "source_name": "U.S. FDA drug label (openFDA)",
+  "edition": null,
+  "publisher": "U.S. Food and Drug Administration",
+  "file_sha256": null,
+  "license_status": "open_license",
+  "permission_reference": "https://open.fda.gov/license/ - openFDA data is public domain (CC0 1.0 Universal)",
+  "permission_confirmed_by": null,
+  "permission_confirmed_on": null,
+  "allowed_uses": ["retrieval_storage"],
+  "notes": "Official US prescribing/OTC label text, imported by `python -m app.ingestion openfda`. It is shown and retrieved as UNVERIFIED label text: it has not been clinically reviewed for this app, it is US (not Indian) labelling, and openFDA itself warns not to rely on it for medical decisions. Label dosage text is never imported, and none of it feeds the safety engine's numeric checks (backend/data/clinical-reference.json stays clinician-verified only)."
+}

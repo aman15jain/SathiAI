@@ -1,25 +1,65 @@
-import type { PrismaClient } from '@prisma/client';
-import type { CallRecord, CommunicationRepository, MessageRecord } from './communication.types';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { AttachmentRecord, CallRecord, CommunicationRepository, MessageRecord, NewMessage } from './communication.types';
 import { OPEN_CALL_STATUSES } from './communication.types';
+
+/** Attachment details without the bytes: listing messages never loads file contents. */
+const ATTACHMENT_META = {
+  select: { id: true, messageId: true, mimeType: true, fileName: true, sizeBytes: true, durationMs: true, createdAt: true },
+} satisfies Prisma.DirectMessage$attachmentArgs;
+const WITH_ATTACHMENT = { attachment: ATTACHMENT_META } satisfies Prisma.DirectMessageInclude;
+
+const pair = (a: string, b: string): Prisma.DirectMessageWhereInput[] => [
+  { senderId: a, recipientId: b },
+  { senderId: b, recipientId: a },
+];
 
 export class PrismaCommunicationRepository implements CommunicationRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  createMessage(input: { senderId: string; recipientId: string; body: string; deliveredAt?: Date | null }): Promise<MessageRecord> {
-    return this.prisma.directMessage.create({ data: input });
+  createMessage(input: NewMessage): Promise<MessageRecord> {
+    const { attachment, ...message } = input;
+    return this.prisma.directMessage.create({
+      data: {
+        ...message,
+        ...(attachment ? { attachment: { create: { ...attachment, data: new Uint8Array(attachment.data) } } } : {}),
+      },
+      include: WITH_ATTACHMENT,
+    });
   }
 
   listMessages(a: string, b: string, options: { before?: Date; limit: number }): Promise<MessageRecord[]> {
     return this.prisma.directMessage.findMany({
+      where: { OR: pair(a, b), ...(options.before ? { createdAt: { lt: options.before } } : {}) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: options.limit,
+      include: WITH_ATTACHMENT,
+    });
+  }
+
+  findMessage(id: string): Promise<MessageRecord | null> {
+    return this.prisma.directMessage.findUnique({ where: { id }, include: WITH_ATTACHMENT });
+  }
+
+  async findAttachment(id: string): Promise<AttachmentRecord | null> {
+    const row = await this.prisma.messageAttachment.findUnique({
+      where: { id },
+      include: { message: { select: { senderId: true, recipientId: true } } },
+    });
+    if (!row) return null;
+    const { message, ...attachment } = row;
+    return { ...attachment, data: Buffer.from(attachment.data), senderId: message.senderId, recipientId: message.recipientId };
+  }
+
+  searchMessages(userId: string, peerIds: string[], query: string, limit: number): Promise<MessageRecord[]> {
+    if (peerIds.length === 0) return Promise.resolve([]);
+    return this.prisma.directMessage.findMany({
       where: {
-        OR: [
-          { senderId: a, recipientId: b },
-          { senderId: b, recipientId: a },
-        ],
-        ...(options.before ? { createdAt: { lt: options.before } } : {}),
+        OR: peerIds.flatMap((p) => pair(userId, p)),
+        AND: [{ OR: [{ body: { contains: query, mode: 'insensitive' } }, { attachment: { fileName: { contains: query, mode: 'insensitive' } } }] }],
       },
       orderBy: { createdAt: 'desc' },
-      take: options.limit,
+      take: limit,
+      include: WITH_ATTACHMENT,
     });
   }
 

@@ -106,6 +106,65 @@ verified, lack a reviewer, or cite an unknown/unlicensed source are ignored or r
   verbatim, unavailable sections marked) and `side_effect_lookup` (where reported symptoms appear
   in documented side effects). Both are deterministic catalog lookups.
 
+## Official drug labels from openFDA (`python -m app.ingestion openfda`)
+
+Because the NFI can't be stored without IPC's permission, the knowledge base is filled with public-domain
+U.S. FDA drug labels from [openFDA](https://open.fda.gov/apis/drug/label/) (licence:
+https://open.fda.gov/license/, CC0). Source manifest: `agentic-ai/data/sources/openfda-drug-labels.manifest.json`.
+
+```bash
+cd agentic-ai
+python -m app.ingestion openfda                    # every medicine in data/sources/openfda-medicines.json
+python -m app.ingestion openfda --only Warfarin    # refresh one; others are kept
+python -m app.ingestion openfda --dry-run          # fetch and convert, write nothing
+python -m app.rag                                  # embed the new text into Supabase pgvector (or restart agentic-ai)
+```
+
+How the importer works:
+
+- **Which labels:** for each medicine, it takes the most recently updated label for an oral,
+  single-ingredient product. Prescription labels come first, then over-the-counter "Drug Facts"
+  labels (Paracetamol and Aspirin use OTC labels). Only generic names are sent to openFDA, never
+  user data.
+- **What it keeps:**
+  - uses
+  - forms and strengths
+  - side effects
+  - who should not take it
+  - warnings, including the boxed warning
+  - precautions, including "use in older adults"
+  - interactions
+  - overdose
+  - storage
+
+  Section numbers and cross-references are stripped. Each section is capped at 2,500 characters
+  and marked as shortened.
+- **Where it goes:** into `data/medicines/knowledge_base.json`, next to the curated summaries.
+  Earlier openFDA entries are replaced, and other entries are untouched. Each entry's `source` says
+  `verification_status: "unverified"` and gives the label date, the manufacturer and a DailyMed link.
+- **What it never does:**
+  - It never imports **dosage** text; the app shows dosage only from a verified source.
+  - It never marks anything verified.
+  - It never feeds the safety engine's numeric checks. Daily limits, interactions, and
+    kidney/liver/age cautions still come only from clinician-verified `clinical-reference.json`.
+
+How Medicine Safety uses the labels:
+
+- **Medicine details screen:** shows the label sections with citations and the note "From a
+  source that has not been clinically verified for this app".
+- **Side-effect reports:** a reported symptom that appears in a label's side effects is shown as
+  a *possible* association, naming the source as unverified. It is never presented as the cause.
+- **Voice/chat medicine questions:** retrieve the label text through pgvector + BM25. Dosage
+  questions are still refused unless a verified source exists.
+
+Limits:
+
+- These are US labels. Indian products can differ in strengths and excipients, and US brand names
+  are not imported.
+- Elders' Indian brand names (Glycomet, Crocin, Ecosprin…) match only through the generic name or
+  ingredients recorded for the medicine.
+- Medicines not in `openfda-medicines.json` have no label until they are added to that list.
+
 ## PDF ingestion with a licensing gate (`agentic-ai/app/ingestion`)
 
 ```bash
@@ -156,3 +215,5 @@ run `extract`, have a clinician review and approve entries, then `promote`.
 - Brand → generic mapping is limited to what the knowledge base contains; elders should record the
   generic name / composition from the strip.
 - Obtain IPC permission before any NFI content is used, and review every promoted entry.
+- Have a clinician review the imported openFDA label text, and decide whether US labelling is acceptable for
+  Indian users. A clinician can cite openFDA labels when adding verified entries to `clinical-reference.json`.

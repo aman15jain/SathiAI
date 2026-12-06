@@ -97,7 +97,12 @@ class RagAnswer:
 
 _UNSAFE_CLAIMS = re.compile(
     r"\b(it is|it's|is completely|is perfectly|definitely) safe\b|\bsafe (for you|to take)\b|\byou can (safely )?(take|double|increase|stop)\b"
-    r"|\b(double|increase|decrease|reduce|stop|skip) (the |your )?(dose|medicine|medication|tablets?)\b",
+    r"|\b(double|increase|decrease|reduce|stop|skip) (the |your )?(dose|medicine|medication|tablets?)\b"
+    # Phase 17: never a causal verdict about the elder's symptom, never reassurance that could
+    # contradict the deterministic safety result.
+    r"|\b(is|are) (definitely |probably |likely )?(caused by|due to|because of) (your|the|this) (medicine|medication|tablets?|pills?|dose)\b"
+    r"|\byour (medicine|medication|tablets?|pills?) (is|are) causing\b"
+    r"|\b(nothing to worry about|no need to worry|not serious|harmless|no need to see a doctor)\b",
     re.I,
 )
 

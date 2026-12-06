@@ -49,7 +49,20 @@ export function buildTestApp(overrides: Partial<AppDeps> = {}) {
   const careProviders = new InMemoryCareProvidersRepository(auth);
   const communication = new InMemoryCommunicationRepository();
   const communicationService =
-    overrides.communicationService ?? buildCommunicationService({ communicationRepository: communication, familyRepository: family, notificationsRepository: notifications });
+    overrides.communicationService ??
+    buildCommunicationService({
+      communicationRepository: communication,
+      usersRepository: users,
+      familyRepository: family,
+      notificationsRepository: notifications,
+      doseRepository: doses,
+      medicinesRepository: medicines,
+      medicationSafetyRepository: medicationSafety,
+      wearablesRepository: wearables,
+      wearableDemoMode: false,
+      auditLogger: audit,
+      jwt: testJwtConfig,
+    });
 
   // Mirrors the real PrismaDoseRepository.listActiveSchedules() filter: only active
   // schedules on active (not soft-deleted) medicines.

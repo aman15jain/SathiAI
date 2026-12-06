@@ -4,6 +4,7 @@ import type { DoseRepository } from '../reminders/reminders.types';
 import type { EmergencyRepository } from '../emergency/emergency.types';
 import type { MedicinesRepository } from '../medicines/medicines.types';
 import { daysAgoRange } from '../../common/utils/dateRange';
+import type { MedicationSafetyService } from '../medicationSafety/medicationSafety.service';
 
 export interface MedicineContext {
   medicines: Array<{ name: string; dosage: string; instructions: string | null }>;
@@ -31,7 +32,14 @@ export class InternalContextService {
     private readonly doseRepo: DoseRepository,
     private readonly activityService: ActivityService,
     private readonly emergencyRepo: EmergencyRepository,
+    private readonly safety?: Pick<MedicationSafetyService, 'medicationContext'>,
   ) {}
+
+  /** Phase 17: the elder's full structured medication context for the context-aware assistant. */
+  async getMedicationSafetyContext(elderId: string) {
+    if (!this.safety) throw new Error('medication safety context is not configured');
+    return this.safety.medicationContext(elderId);
+  }
 
   async getMedicineContext(elderId: string): Promise<MedicineContext> {
     const [medicines, { from, to }] = [await this.medicinesRepo.listMedicinesForElder(elderId, false), daysAgoRange(ADHERENCE_WINDOW_DAYS)];

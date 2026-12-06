@@ -4,3 +4,5 @@ __pycache__/
 .env
 data/processed/*
 !data/processed/.gitkeep
+# NFI extracted text (educational use only; keep out of the public repo)
+data/medicines/reference/

@@ -1,10 +1,30 @@
+import re
+
 from app.agents.guardrails import check_guardrails
+from app.agents.medicine_information import find_label_interactions
+from app.agents.patient_context import (
+    ElderMedicine,
+    allergy_lines,
+    concern_lines,
+    context_used,
+    elder_medicines,
+    join_names,
+    lang_of,
+    medicine_for_catalog_id,
+    medicines_named_in,
+    missing_lines,
+    personal_lines,
+    t,
+)
 from app.llm.provider import LlmProvider, with_general_info_disclaimer
 from app.rag.chain import generate_grounded_answer
-from app.rag.evidence import assess_confidence, citation_for, detect_conflicts, entry_for_chunk
+from app.rag.evidence import WEAK_SIMILARITY, assess_confidence, citation_for, citation_from_metadata, detect_conflicts, entry_for_chunk
 from app.rag.hybrid import detect_intent_sections
+from app.rag.knowledge import Identification, KnowledgeEntry, MedicineMatch
 from app.rag.retriever import MedicineKnowledgeRetriever, RagUnavailableError
-from app.schemas.agents import AgentResponse, Citation
+from app.rag.topics import focus, route_topics
+from app.schemas.agents import AgentResponse, Citation, InteractionMention, MedicineDescriptor, SafetySnapshot
+from app.tools.medication_context_tool import MedicationSafetyContextTool
 from app.tools.medicine_tool import MedicineContextTool
 from app.tools.node_client import ToolError
 
@@ -12,39 +32,81 @@ _ADHERENCE_KEYWORDS = ("taken", "took", "adherence", "missed", "skip")
 _GENERAL_INFO_KEYWORDS = (
     "what is", "what's", "side effect", "used for", "purpose of", "why do i take", "what does", "tell me about",
     "cause", "dose", "dosage", "interact", "warning", "precaution", "contraindicat", "overdose", "should not take",
+    "together", "combine", "kidney", "liver", "elderly", "older adult", "renal", "hepatic", "pregnan", "breastfeed",
+    "lactation", "storage", "store ", "dispos", "expired", "poison", "banned", "reference", "formulary", "allerg",
 )
 _ADHERENCE_WINDOW_DAYS = 30
 _TOP_K = 2
+#: "Do any of my medicines interact?" — asked about the elder's medicines as a group.
+_ALL_MY_MEDICINES = re.compile(r"\b(my (medicines|medications|tablets|pills)|any of my|all my|meri dawai|meri dawaiyan|मेरी दवा)", re.I)
 
 
 def _join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
 
+def _descriptor(m: ElderMedicine) -> MedicineDescriptor:
+    return MedicineDescriptor(id=m.id, name=m.name, generic_name=m.generic_name, brand_name=m.brand_name, ingredients=list(m.ingredients))
+
+
+def _source_line(medicine: str, used: list[tuple[KnowledgeEntry, str]]) -> str:
+    """Book/label name, edition, exact PDF page and chapter (paginated sources) or label section of
+    each source used, stated in the answer itself."""
+    parts: dict[str, list[str]] = {}
+    heads: dict[str, str] = {}
+    for e, section in used:
+        key = e.source.source_id + (e.source.edition or "")
+        head = f"{e.source.source_name}" + (f", {e.source.edition}" if e.source.edition else "")
+        if e.source.jurisdiction == "United States":
+            head += " (US labelling, not an Indian prescribing approval)"
+        heads[key] = head
+        page = e.page_for(section)
+        where = f"PDF page {page}" if page else f"label section: {section.replace('_', ' ')}"
+        if page and e.chapter_for(section):
+            where += f", {e.chapter_for(section)}"
+        if where not in parts.setdefault(key, []):
+            parts[key].append(where)
+    return f"Source for {medicine}: " + "; ".join(f"{heads[k]} — {', '.join(v)}" for k, v in parts.items()) + "." if parts else ""
+
+
 class MedicineAgent:
-    """Answers an elder's own medicine/adherence questions (grounded in `MedicineContextTool`,
-    which Node already authorized), and general medicine questions grounded in the knowledge base.
+    """Answers an elder's medicine questions by combining two things, and never letting a model
+    decide either:
 
-    Phase 13: deterministic guardrails run first; medicines are identified by generic name, brand,
-    synonym or active ingredient (ambiguous questions are answered with a clarifying question);
-    retrieval is medicine-specific hybrid search; every answer carries citations (source, edition,
-    page, verification status), a deterministic confidence and any source conflicts. Low confidence
-    means an honest "I don't have that information", never a guess. Dosage is only ever answered
-    from a verified source. The agent can never produce an action (`AgentResponse.action` is None)."""
+    1. what an authorised medical reference says (knowledge-base retrieval: hybrid pgvector + BM25,
+       cited with source, edition, jurisdiction and verification status), and
+    2. what is actually recorded for THIS elder (fetched from Node at question time through a fixed,
+       internal-key-protected tool: medicines, prescriptions, confirmed dose history, allergies, the
+       deterministic safety engine's open alerts, missing information).
 
-    def __init__(self, tool: MedicineContextTool, llm: LlmProvider, retriever: MedicineKnowledgeRetriever):
+    Deterministic guardrails run first. Gemini may only reword the retrieved reference text, and its
+    output is discarded if it adds a number, a safety claim or a causal claim. The personal facts and
+    safety-engine results are appended afterwards as fixed text, so a model can never change them.
+    Dosage is only ever answered from a verified source or the elder's own recorded prescription.
+    The agent can never produce an action (`AgentResponse.action` is None)."""
+
+    def __init__(
+        self,
+        tool: MedicineContextTool,
+        llm: LlmProvider,
+        retriever: MedicineKnowledgeRetriever,
+        context_tool: MedicationSafetyContextTool | None = None,
+    ):
         self._tool = tool
         self._llm = llm
         self._retriever = retriever
+        self._context_tool = context_tool
 
     async def answer(self, elder_id: str, query: str, language: str) -> AgentResponse:
         guard = check_guardrails(query)
         if guard is not None:
             return AgentResponse(response=guard.text, language=language, sources=[f"guardrail:{guard.kind}"])
 
-        general_info_answer = self._try_general_info(query, language)
-        if general_info_answer is not None:
-            return general_info_answer
+        if _mentions_general_info(query):
+            context = await self._load_context(elder_id)
+            general_info_answer = self._try_general_info(query, language, context)
+            if general_info_answer is not None:
+                return general_info_answer
 
         try:
             context = await self._tool.run(elder_id)
@@ -80,17 +142,91 @@ class MedicineAgent:
         text = self._llm.compose("medicine_list", count=len(medicines), medicines_list=medicines_list)
         return AgentResponse(response=text, language=language, sources=["medicines"])
 
-    def _try_general_info(self, query: str, language: str) -> AgentResponse | None:
-        """A knowledge-base answer if the query looks like a general-info question about a
-        medicine the knowledge base covers; otherwise None (falls through to personal data)."""
-        if not _mentions_general_info(query):
+    async def _load_context(self, elder_id: str) -> dict | None:
+        """The elder's structured medication context, or None (no tool configured, or Node down —
+        then the answer is reference-only and says nothing about the elder)."""
+        if self._context_tool is None:
+            return None
+        try:
+            return await self._context_tool.run(elder_id)
+        except ToolError:
             return None
 
+    @staticmethod
+    def _safety(context: dict | None, med: ElderMedicine | None) -> SafetySnapshot | None:
+        safety = (context or {}).get("safety")
+        if not safety:
+            return None
+        concerns = safety.get("openConcerns") or []
+        if med is not None:
+            concerns = [c for c in concerns if c.get("medicineId") == med.id or med.name.lower() in (c.get("title") or "").lower()]
+        return SafetySnapshot(status=safety.get("status"), status_label=safety.get("statusLabel"), open_concerns=concerns, caveat=safety.get("caveat"))
+
+    def _interactions(self, context: dict | None, meds: list[ElderMedicine], focus: ElderMedicine | None) -> list[InteractionMention]:
+        if not context or len(meds) < 2:
+            return []
+        mentions = find_label_interactions(self._retriever.catalog, [_descriptor(m) for m in meds])
+        if focus is not None:
+            mentions = [m for m in mentions if focus.id in (m.medicine_id, m.other_medicine_id)]
+        return mentions
+
+    def _interaction_lines(self, mentions: list[InteractionMention], meds: list[ElderMedicine], lang: str) -> list[str]:
+        names = {m.id: m.name for m in meds}
+        return [
+            t("interaction", lang, source=m.citation.source_name, a=names.get(m.medicine_id, ""), term=m.matched_term, b=names.get(m.other_medicine_id, ""), excerpt=m.excerpt)
+            for m in mentions
+        ]
+
+    def _try_general_info(self, query: str, language: str, context: dict | None = None) -> AgentResponse | None:
+        """A knowledge-base answer, enriched with the elder's own recorded data when available.
+        None falls through to the personal-data answers (medicine list / adherence)."""
+        lang = lang_of(language)
         catalog = self._retriever.catalog
+        meds = elder_medicines(catalog, context)
         identification = catalog.identify(query)
-        if not identification.found and _mentions_adherence(query):
+        named_own = medicines_named_in(query, meds)
+
+        if not identification.found and _mentions_adherence(query) and not named_own:
             return None  # e.g. "did I take my dose?" is about the elder's own data, not a drug
+
+        # The elder may call a medicine by its Indian brand or their own name ("my Glycomet"): resolve it
+        # through the generic name / ingredients recorded for it.
+        if not identification.found and named_own:
+            own = named_own[0]
+            if len(named_own) > 1:
+                text = (
+                    f"Your question could be about {_join([m.name for m in named_own])}. "
+                    "Which one do you mean? Please ask about one medicine at a time."
+                )
+                return AgentResponse(response=text, language=language, sources=[], confidence="low")
+            if not own.catalog_ids:
+                lines = [t("no_reference", lang, name=own.name), *personal_lines(own, context or {}, lang), *concern_lines(own, context or {}, lang)]
+                lines += missing_lines(query, own, context or {}, lang)
+                return AgentResponse(
+                    response=" ".join(lines),
+                    language=language,
+                    sources=["elder_context:medicines"],
+                    confidence="low",
+                    patient_context_used=context_used(context, medicines=True, doses=True, safety=True),
+                    safety=self._safety(context, own),
+                )
+            cid = own.catalog_ids[0]
+            identification = Identification([MedicineMatch(cid, catalog.display_name(cid), own.name, "generic" if (own.generic_name or own.ingredients) else "name")])
+
+        intents = detect_intent_sections(query)
+
+        if not identification.found and not named_own:
+            topics = route_topics(query, self._retriever.topics)
+            if topics and not (_ALL_MY_MEDICINES.search(query) and context):
+                return self._topic_answer(query, language, topics)
+
         if not identification.found:
+            if context and meds and "interactions" in intents and _ALL_MY_MEDICINES.search(query):
+                return self._all_medicines_interactions(meds, context, language)
+            if context and meds:
+                text = t("which_medicine", lang, names=join_names([m.name for m in meds], lang))
+                return AgentResponse(response=text, language=language, sources=["elder_context:medicines"], confidence="low",
+                                     patient_context_used=context_used(context, medicines=True))
             text = self._llm.compose("medicine_general_info_not_found")
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
         if identification.ambiguous:
@@ -101,18 +237,48 @@ class MedicineAgent:
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
 
         match = identification.matches[0]
-        intents = detect_intent_sections(query)
+        own = medicine_for_catalog_id(meds, match.medicine_id)
 
         if "dosage" in intents and not any(e.source.verified and "dosage" in e.sections for e in catalog.entries_for(match.medicine_id)):
+            if own is not None:
+                # The elder's own recorded prescription (system data), never a reference dose.
+                lines = [*personal_lines(own, context or {}, lang), t("dosage_from_prescription", lang), *concern_lines(own, context or {}, lang)]
+                return AgentResponse(
+                    response=" ".join(lines),
+                    language=language,
+                    sources=["elder_context:prescription", "elder_context:dose_history"],
+                    confidence="medium",
+                    patient_context_used=context_used(context, medicines=True, doses=True, safety=True),
+                    safety=self._safety(context, own),
+                )
             text = (
                 f"I don't have verified dosage information for {match.name}. Please follow your prescription, "
                 "and ask your doctor or pharmacist about the dose."
             )
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
 
+        # Personal facts are computed before retrieval so they survive a retrieval outage.
+        personal: list[str] = []
+        mentions: list[InteractionMention] = []
+        if own is not None and context:
+            mentions = self._interactions(context, meds, own)
+            personal = [
+                *personal_lines(own, context, lang),
+                *allergy_lines(own, catalog, context, lang),
+                *self._interaction_lines(mentions, meds, lang),
+                *concern_lines(own, context, lang),
+            ]
+        missing = missing_lines(query, own, context or {}, lang) if context else []
+        used = context_used(context, medicines=own is not None, doses=own is not None, allergies=bool(own and (context or {}).get("allergies")),
+                            safety=own is not None, profile=bool(missing))
+
         try:
             scored = self._retriever.hybrid_search(query, [match.medicine_id], intents, k=_TOP_K)
         except RagUnavailableError:
+            if personal:
+                text = " ".join(["I couldn't look up reference information right now.", *personal, *missing])
+                return AgentResponse(response=text, language=language, sources=["elder_context"], confidence="low",
+                                     patient_context_used=used, safety=self._safety(context, own))
             return AgentResponse(
                 response="I couldn't look up medicine information right now. Please try again shortly.",
                 language=language,
@@ -124,7 +290,10 @@ class MedicineAgent:
         entries = [(s, e) for s, e in entries if e is not None and not (s.section == "dosage" and not e.source.verified)]
         if not entries:
             text = self._llm.compose("medicine_general_info_unknown", medicine_name=match.name)
-            return AgentResponse(response=text, language=language, sources=[], confidence="low")
+            if personal:
+                text = " ".join([text, *personal, *missing])
+            return AgentResponse(response=text, language=language, sources=[], confidence="low",
+                                 patient_context_used=used if personal else [], safety=self._safety(context, own) if personal else None)
 
         vector_scores = [s.vector_score for s, _ in entries if s.vector_score is not None]
         confidence, _reasons = assess_confidence(
@@ -137,7 +306,10 @@ class MedicineAgent:
         )
         if confidence == "low":
             text = f"I don't have that specific information about {match.name}. Please ask your doctor or pharmacist."
-            return AgentResponse(response=text, language=language, sources=[], confidence="low")
+            if personal:
+                text = " ".join([text, *personal, *missing])
+            return AgentResponse(response=text, language=language, sources=[], confidence="low",
+                                 patient_context_used=used if personal else [], safety=self._safety(context, own) if personal else None)
 
         docs = [s.document for s, _ in entries]
         body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model)
@@ -149,19 +321,79 @@ class MedicineAgent:
         if conflicts:
             body = f"{body} Note: {' '.join(conflicts)}"
         if any(not e.source.verified for _, e in entries):
-            body = f"{body} (This comes from a summary that hasn't been clinically verified.)"
+            body = f"{body} (This comes from a source that hasn't been clinically verified for this app.)"
+        source_line = _source_line(match.name, [(e, s.section) for s, e in entries])
+        if source_line:
+            body = f"{body} {source_line}"
 
-        citations = []
-        for s, e in entries:
-            c = citation_for(e, s.section, s.id)
-            citations.append(Citation(**c.as_dict()))
+        citations = [Citation(**citation_for(e, s.section, s.id).as_dict()) for s, e in entries]
+        citations += [m.citation for m in mentions]
+        response = with_general_info_disclaimer(body)
+        if personal or missing:
+            # Fixed, deterministic text about THIS elder — added after any model step.
+            response = f"{response} {' '.join([*personal, *missing])}"
         return AgentResponse(
-            response=with_general_info_disclaimer(body),
+            response=response,
             language=language,
-            sources=[f"knowledge_base:{s.id}" for s, _ in entries],
+            sources=[f"knowledge_base:{s.id}" for s, _ in entries] + (["elder_context"] if personal or missing else []),
             citations=citations,
             confidence=confidence,
             conflicts=conflicts,
+            interaction_mentions=mentions,
+            patient_context_used=used,
+            safety=self._safety(context, own) if own is not None else None,
+        )
+
+    def _topic_answer(self, query: str, language: str, topic_ids: list[str]) -> AgentResponse:
+        """A reference question without a medicine: retrieval filtered to the routed reference pages
+        (pgvector + BM25), answered from the most relevant sentences of those pages, cited with the
+        exact PDF page."""
+        try:
+            scored = self._retriever.hybrid_search(query, topic_ids, [], k=2)
+        except RagUnavailableError:
+            return AgentResponse(response="I couldn't look up medicine information right now. Please try again shortly.", language=language, sources=[])
+        hits = [s for s in scored if s.lexical_score > 0 or (s.vector_score or 0) >= WEAK_SIMILARITY]
+        if not hits:
+            text = "I couldn't find that in the reference. Please ask your doctor or pharmacist."
+            return AgentResponse(response=text, language=language, sources=[], confidence="low")
+        docs = [focus(s.document, query) for s in hits]
+        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model)
+        citations = [Citation(**citation_from_metadata(d.metadata, d.id).as_dict()) for d in docs]
+        first = docs[0].metadata
+        pages = ", ".join(dict.fromkeys(f"PDF page {d.metadata.get('page')} ({d.metadata.get('chapter')})" for d in docs))
+        source = f"Source: {first.get('source_name')}, {first.get('edition')} — {pages}."
+        unverified = any(d.metadata.get("verification_status") != "verified" for d in docs)
+        if unverified:
+            body = f"{body} (This comes from a source that hasn't been clinically verified for this app.)"
+        return AgentResponse(
+            response=with_general_info_disclaimer(f"{body} {source}"),
+            language=language,
+            sources=[f"knowledge_base:{s.id}" for s in hits],
+            citations=citations,
+            confidence="medium" if any(s.lexical_score > 0 for s in hits) else "low",
+        )
+
+    def _all_medicines_interactions(self, meds: list[ElderMedicine], context: dict, language: str) -> AgentResponse:
+        """"Do any of my medicines interact?" — label-text mentions between the elder's own medicines,
+        plus the safety engine's results. Never a verdict that a combination is safe."""
+        lang = lang_of(language)
+        mentions = self._interactions(context, meds, None)
+        lines = self._interaction_lines(mentions, meds, lang)
+        if not lines:
+            lines = [t("no_interactions_found", lang, names=join_names([m.name for m in meds if m.catalog_ids], lang) or join_names([m.name for m in meds], lang))]
+        lines += concern_lines(None, context, lang)
+        unresolved = [m.name for m in meds if not m.catalog_ids]
+        if unresolved:
+            lines.append(t("missing", lang, items=join_names([f"reference information for {n}" for n in unresolved], lang)))
+        return AgentResponse(
+            response=" ".join(lines),
+            language=language,
+            sources=["elder_context:medicines", "knowledge_base:label_interactions"],
+            citations=[m.citation for m in mentions],
+            confidence="medium" if mentions else "low",
+            interaction_mentions=mentions,
+            patient_context_used=context_used(context, medicines=True, safety=True),
+            safety=self._safety(context, None),
         )
 
 

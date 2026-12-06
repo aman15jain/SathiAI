@@ -7,7 +7,7 @@ import { verifyAccessToken } from '../../common/utils/tokens';
 import { logger } from '../../config/logger';
 import type { CommunicationService, SignalKind } from './communication.service';
 import type { CommunicationEvents } from './communication.types';
-import { socketCallEnd, socketCallId, socketCallStart, socketMessageRead, socketMessageSend, socketSignal } from './communication.validators';
+import { socketCallEnd, socketCallId, socketCallStart, socketMessageRead, socketMessageSend, socketSignal, socketTyping } from './communication.validators';
 
 interface SocketUser {
   userId: string;
@@ -124,6 +124,9 @@ export function attachCommunicationGateway(
       message: await service.sendMessage(user.userId, recipientId, body),
     }));
     on<{ userId: string }>('message:read', socketMessageRead, async ({ userId }) => ({ updated: await service.markRead(user.userId, userId) }));
+    on<{ userId: string; typing: boolean }>('typing', socketTyping, async ({ userId, typing }) => {
+      await service.typing(user.userId, userId, typing);
+    });
 
     socket.on('disconnect', () => {
       if (!events.isOnline(user.userId)) {

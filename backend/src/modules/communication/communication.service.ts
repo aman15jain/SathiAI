@@ -1,7 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { AppError } from '../../common/errors/AppError';
 import { logger } from '../../config/logger';
 import type { FamilyLinkWithNames, FamilyRepository } from '../family/family.types';
 import type { NotificationsService } from '../notifications/notifications.service';
+import type { ProfilePhoto, UsersRepository } from '../users/users.types';
+import { AttachmentSigner, validateUpload, type AttachmentKind } from './communication.attachments';
+import type { CardSources, CardView } from './communication.cards';
 import {
   callView,
   MAX_MESSAGE_LENGTH,
@@ -14,6 +18,10 @@ import {
   type CommunicationEvents,
   type CommunicationRepository,
   type ContactView,
+  type AttachmentRecord,
+  type MessageCardType,
+  type MessageKind,
+  type MessageRecord,
   type MessageView,
 } from './communication.types';
 
@@ -31,7 +39,13 @@ interface Timers {
 export interface CommunicationDeps {
   repo: CommunicationRepository;
   family: Pick<FamilyRepository, 'isAcceptedLink' | 'listForUser'>;
-  notifications: Pick<NotificationsService, 'notify'>;
+  notifications: Pick<NotificationsService, 'notify' | 'list' | 'markRead'>;
+  /** Signs attachment download URLs. Defaults to a per-process random key (URLs then don't survive a restart). */
+  signer?: AttachmentSigner;
+  /** Live data for smart cards. Without it no cards can be sent and existing ones show as unavailable. */
+  cards?: CardSources;
+  /** Profile photos of contacts. Without it contacts show initials only. */
+  photos?: Pick<UsersRepository, 'getPhoto' | 'photoVersions'>;
   now?: () => Date;
   timers?: Timers;
   ringTimeoutMs?: number;
@@ -55,9 +69,11 @@ export class CommunicationService {
   private readonly reconnectGraceMs: number;
   private readonly ringTimers = new Map<string, unknown>();
   private readonly disconnectTimers = new Map<string, unknown>();
+  private readonly signer: AttachmentSigner;
 
   constructor(private readonly deps: CommunicationDeps) {
     this.now = deps.now ?? (() => new Date());
+    this.signer = deps.signer ?? new AttachmentSigner(randomBytes(32).toString('hex'), () => this.now().getTime());
     this.timers = deps.timers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) };
     this.ringTimeoutMs = deps.ringTimeoutMs ?? RING_TIMEOUT_MS;
     this.reconnectGraceMs = deps.reconnectGraceMs ?? RECONNECT_GRACE_MS;
@@ -86,7 +102,10 @@ export class CommunicationService {
   async contacts(userId: string): Promise<ContactView[]> {
     const links = (await this.deps.family.listForUser(userId)) as FamilyLinkWithNames[];
     const accepted = links.filter((l) => l.status === 'ACCEPTED' && (l.elderId === userId || l.caregiverId === userId));
-    const unread = await this.deps.repo.unreadCounts(userId);
+    const [unread, photos] = await Promise.all([
+      this.deps.repo.unreadCounts(userId),
+      this.deps.photos?.photoVersions(accepted.map((l) => (l.caregiverId === userId ? l.elderId : l.caregiverId))) ?? ({} as Record<string, Date>),
+    ]);
     return Promise.all(
       accepted.map(async (l) => {
         const isElderSide = l.caregiverId === userId;
@@ -99,10 +118,19 @@ export class CommunicationService {
           role: isElderSide ? ('ELDER' as const) : ('CAREGIVER' as const),
           online: this.events.isOnline(otherId),
           unread: unread[otherId] ?? 0,
-          lastMessage: last ? { body: last.body, fromMe: last.senderId === userId, createdAt: last.createdAt.toISOString() } : null,
+          lastMessage: last ? { body: last.body, fromMe: last.senderId === userId, createdAt: last.createdAt.toISOString(), kind: last.kind } : null,
+          photoUpdatedAt: photos[otherId]?.toISOString() ?? null,
         };
       }),
     );
+  }
+
+  /** A family member's profile photo, for someone with an ACCEPTED link to them. */
+  async contactPhoto(userId: string, otherId: string): Promise<ProfilePhoto> {
+    await this.assertCanCommunicate(userId, otherId);
+    const photo = await this.deps.photos?.getPhoto(otherId);
+    if (!photo) throw AppError.notFound('No photo');
+    return photo;
   }
 
   // ---------- Messages ----------
@@ -114,14 +142,139 @@ export class CommunicationService {
     await this.assertCanCommunicate(senderId, recipientId);
 
     const created = await this.deps.repo.createMessage({ senderId, recipientId, body });
-    let view = messageView(created);
-    if (this.events.isOnline(recipientId)) {
-      await this.deps.repo.markDelivered(recipientId, this.now(), senderId);
-      view = { ...view, deliveredAt: this.now().toISOString() };
+    return this.deliver(created);
+  }
+
+  /**
+   * A photo, video, voice note or file, with an optional caption. The bytes are checked by their
+   * signature against the allow-list for `kind` (see communication.attachments.ts).
+   */
+  async sendAttachment(
+    senderId: string,
+    recipientId: string,
+    kind: AttachmentKind,
+    data: Buffer,
+    options: { fileName?: string; durationMs?: number; caption?: string } = {},
+  ): Promise<MessageView> {
+    await this.assertCanCommunicate(senderId, recipientId);
+    const upload = validateUpload(kind, data, options.fileName, options.durationMs);
+    const caption = (options.caption ?? '').trim();
+    if (caption.length > MAX_MESSAGE_LENGTH) throw AppError.badRequest(`Caption is too long (max ${MAX_MESSAGE_LENGTH} characters)`);
+    const created = await this.deps.repo.createMessage({ senderId, recipientId, body: caption, kind, attachment: { ...upload, data } });
+    return this.deliver(created);
+  }
+
+  /**
+   * Shares a smart card. Its reference must belong to the elder of this conversation; what the
+   * card shows is read live each time (resolveCard), never copied into the message.
+   */
+  async sendCard(senderId: string, recipientId: string, type: MessageCardType, refId?: string): Promise<MessageView> {
+    await this.assertCanCommunicate(senderId, recipientId);
+    const cards = this.requireCards();
+    const elderId = await this.pairElder(senderId, recipientId);
+    let body: string;
+    let ref: string;
+    if (type === 'MEDICATION_REMINDER') {
+      const dose = refId ? await cards.dose(refId) : null;
+      if (!dose || dose.elderId !== elderId) throw AppError.notFound('That dose was not found');
+      body = `Medication reminder: ${dose.medicineName}`;
+      ref = dose.id;
+    } else if (type === 'SAFETY_ALERT') {
+      const concern = refId ? await cards.concern(elderId, refId) : null;
+      if (!concern) throw AppError.notFound('That safety alert was not found');
+      body = `Safety alert: ${concern.title}`;
+      ref = concern.id;
+    } else {
+      // The elder's own wearable-sharing choice decides whether health data is shared at all.
+      if (!(await cards.healthShared(elderId))) throw AppError.forbidden('Health data sharing with family is turned off in Wearables');
+      if (!(await cards.health(elderId))) throw AppError.notFound('There is no health data for today yet');
+      body = 'Health update';
+      ref = elderId;
     }
-    this.events.emitToUser(recipientId, 'message:new', view);
-    this.events.emitToUser(senderId, 'message:new', view);
-    return view;
+    const created = await this.deps.repo.createMessage({ senderId, recipientId, body: body.slice(0, MAX_MESSAGE_LENGTH), kind: 'CARD', cardType: type, cardRefId: ref });
+    return this.deliver(created);
+  }
+
+  /** What can be shared as a card in the conversation with `otherId` right now. */
+  async cardOptions(userId: string, otherId: string): Promise<{
+    elderId: string;
+    doses: Awaited<ReturnType<CardSources['todaysDoses']>>;
+    concerns: Awaited<ReturnType<CardSources['openConcerns']>>;
+    health: { available: boolean; reason: 'NOT_SHARED' | 'NO_DATA' | null };
+  }> {
+    await this.assertCanCommunicate(userId, otherId);
+    const elderId = await this.pairElder(userId, otherId);
+    const cards = this.deps.cards;
+    if (!cards) return { elderId, doses: [], concerns: [], health: { available: false, reason: 'NO_DATA' } };
+    const [doses, concerns, shared] = await Promise.all([cards.todaysDoses(elderId), cards.openConcerns(elderId), cards.healthShared(elderId)]);
+    const health = !shared
+      ? { available: false, reason: 'NOT_SHARED' as const }
+      : (await cards.health(elderId))
+        ? { available: true, reason: null }
+        : { available: false, reason: 'NO_DATA' as const };
+    return { elderId, doses, concerns, health };
+  }
+
+  /** The live content of a card message, as `viewerId` may see it now. */
+  async resolveCard(viewerId: string, messageId: string): Promise<CardView> {
+    const m = await this.deps.repo.findMessage(messageId);
+    if (!m || (m.senderId !== viewerId && m.recipientId !== viewerId) || m.kind !== 'CARD' || !m.cardType || !m.cardRefId) {
+      throw AppError.notFound('Message not found');
+    }
+    const otherId = m.senderId === viewerId ? m.recipientId : m.senderId;
+    await this.assertCanCommunicate(viewerId, otherId);
+    const type = m.cardType;
+    const cards = this.deps.cards;
+    if (!cards) return { type, available: false, reason: 'NO_DATA' };
+    const elderId = await this.pairElder(viewerId, otherId);
+    if (type === 'MEDICATION_REMINDER') {
+      const dose = await cards.dose(m.cardRefId);
+      return dose && dose.elderId === elderId ? { type, available: true, dose } : { type, available: false, reason: 'NOT_FOUND' };
+    }
+    if (type === 'SAFETY_ALERT') {
+      const concern = await cards.concern(elderId, m.cardRefId);
+      return concern ? { type, available: true, concern } : { type, available: false, reason: 'NOT_FOUND' };
+    }
+    if (m.cardRefId !== elderId) return { type, available: false, reason: 'NOT_FOUND' };
+    // Sharing can be turned off after the card was sent: a caregiver then no longer sees it.
+    if (viewerId !== elderId && !(await cards.healthShared(elderId))) return { type, available: false, reason: 'NOT_SHARED' };
+    const health = await cards.health(elderId);
+    return health ? { type, available: true, health } : { type, available: false, reason: 'NO_DATA' };
+  }
+
+  /**
+   * An attachment for a signed download URL. The signature proves who asked for it; the
+   * participant and the family link are checked again, so a revoked link stops downloads too.
+   */
+  async attachmentContent(attachmentId: string, viewerId: string, exp: number, sig: string): Promise<AttachmentRecord> {
+    if (!this.signer.verify(attachmentId, viewerId, exp, sig)) throw AppError.forbidden('This link has expired. Please reopen the chat.');
+    const a = await this.deps.repo.findAttachment(attachmentId);
+    if (!a || (a.senderId !== viewerId && a.recipientId !== viewerId)) throw AppError.notFound('File not found');
+    if (!(await this.canCommunicate(a.senderId, a.recipientId))) throw AppError.notFound('File not found');
+    return a;
+  }
+
+  /** Contacts whose name matches, and messages (text, captions, file names) with linked family members. */
+  async search(userId: string, rawQuery: string): Promise<{ contacts: ContactView[]; messages: (MessageView & { peerId: string; peerName: string })[] }> {
+    const query = rawQuery.trim();
+    if (query.length < 2) return { contacts: [], messages: [] };
+    const contacts = await this.contacts(userId);
+    const names = new Map(contacts.map((c) => [c.userId, c.name]));
+    const needle = query.toLowerCase();
+    const rows = await this.deps.repo.searchMessages(userId, [...names.keys()], query, 30);
+    return {
+      contacts: contacts.filter((c) => c.name.toLowerCase().includes(needle)),
+      messages: rows.map((m) => {
+        const peerId = m.senderId === userId ? m.recipientId : m.senderId;
+        return { ...this.view(m, userId), peerId, peerName: names.get(peerId) ?? 'Family member' };
+      }),
+    };
+  }
+
+  /** "Typing…" for the other participant. Nothing is stored. */
+  async typing(userId: string, otherId: string, typing: boolean): Promise<void> {
+    await this.assertCanCommunicate(userId, otherId);
+    this.events.emitToUser(otherId, 'typing', { userId, typing });
   }
 
   /** Oldest first, so the chat screen can render top to bottom. */
@@ -129,7 +282,7 @@ export class CommunicationService {
     await this.assertCanCommunicate(userId, otherId);
     await this.deps.repo.markDelivered(userId, this.now(), otherId);
     const rows = await this.deps.repo.listMessages(userId, otherId, { before, limit: Math.min(Math.max(limit, 1), 100) });
-    return rows.reverse().map(messageView);
+    return rows.reverse().map((m) => this.view(m, userId));
   }
 
   async markRead(userId: string, otherId: string): Promise<number> {
@@ -137,6 +290,7 @@ export class CommunicationService {
     const at = this.now();
     const count = await this.deps.repo.markRead(userId, otherId, at);
     if (count > 0) this.events.emitToUser(otherId, 'message:read', { by: userId, readAt: at.toISOString() });
+    await this.clearMessageNotifications(userId, otherId);
     return count;
   }
 
@@ -267,6 +421,74 @@ export class CommunicationService {
 
   // ---------- internals ----------
 
+  private view(m: MessageRecord, viewerId: string): MessageView {
+    return messageView(m, viewerId, (id, viewer) => this.signer.sign(id, viewer));
+  }
+
+  /** Marks delivery, pushes the message to both people (each with their own signed URLs), and notifies an offline recipient. */
+  private async deliver(created: MessageRecord): Promise<MessageView> {
+    const { senderId, recipientId } = created;
+    let message = created;
+    if (this.events.isOnline(recipientId)) {
+      const at = this.now();
+      await this.deps.repo.markDelivered(recipientId, at, senderId);
+      message = { ...created, deliveredAt: at };
+      this.events.emitToUser(recipientId, 'message:new', this.view(message, recipientId));
+    } else {
+      await this.notifyNewMessage(message);
+    }
+    const own = this.view(message, senderId);
+    this.events.emitToUser(senderId, 'message:new', own);
+    return own;
+  }
+
+  /**
+   * In-app notice for a message that arrived while the recipient had the app closed. One unread
+   * notice per sender: further messages don't pile up more of them.
+   */
+  private async notifyNewMessage(m: MessageRecord): Promise<void> {
+    try {
+      const unread = await this.deps.notifications.list(m.recipientId, true);
+      if (unread.some((n) => n.type === 'NEW_MESSAGE' && (n.data as { senderId?: string } | null)?.senderId === m.senderId)) return;
+      const name = await this.nameOf(m.recipientId, m.senderId);
+      await this.deps.notifications.notify({
+        recipientId: m.recipientId,
+        type: 'NEW_MESSAGE',
+        title: `New message from ${name}`,
+        body: previewOf(m.kind, m.body),
+        data: { senderId: m.senderId, messageId: m.id },
+      });
+    } catch (err) {
+      logger.error({ err }, 'new-message notification failed');
+    }
+  }
+
+  /** Once the conversation is read, its "new message" notices are read too. */
+  private async clearMessageNotifications(userId: string, senderId: string): Promise<void> {
+    try {
+      const unread = await this.deps.notifications.list(userId, true);
+      for (const n of unread) {
+        if (n.type === 'NEW_MESSAGE' && (n.data as { senderId?: string } | null)?.senderId === senderId) {
+          await this.deps.notifications.markRead(userId, n.id);
+        }
+      }
+    } catch (err) {
+      logger.error({ err }, 'clearing message notifications failed');
+    }
+  }
+
+  /** The elder of an elder–caregiver pair (the two must already be known to be linked). */
+  private async pairElder(a: string, b: string): Promise<string> {
+    if (await this.deps.family.isAcceptedLink(a, b)) return a;
+    if (await this.deps.family.isAcceptedLink(b, a)) return b;
+    throw AppError.forbidden('You can only contact family members linked to your account');
+  }
+
+  private requireCards(): CardSources {
+    if (!this.deps.cards) throw AppError.notFound('Cards are not available');
+    return this.deps.cards;
+  }
+
   private async endCallsAfterDisconnect(userId: string): Promise<void> {
     try {
       for (const call of await this.deps.repo.listOpenCalls(userId)) {
@@ -359,4 +581,12 @@ export class CommunicationService {
     }
     return 'Family member';
   }
+}
+
+/** A short line for a notification or a list preview. */
+export function previewOf(kind: MessageKind, body: string): string {
+  const label: Partial<Record<MessageKind, string>> = { IMAGE: 'Photo', VIDEO: 'Video', VOICE: 'Voice message', FILE: 'File' };
+  const text = body.trim();
+  const preview = kind === 'TEXT' || kind === 'CARD' ? text : text ? `${label[kind]}: ${text}` : label[kind] ?? '';
+  return preview.length > 120 ? `${preview.slice(0, 117)}...` : preview;
 }

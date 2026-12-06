@@ -150,10 +150,36 @@ export interface KnowledgeSideEffectMatch {
   verificationStatus: 'verified' | 'unverified';
 }
 
+/** A pair of the elder's own medicines where one medicine's label text (interactions / warnings)
+ * names the other. Evidence for a person to check — UNVERIFIED unless the source is verified; it
+ * never feeds the deterministic interaction rule, which uses verified reference data only. */
+export interface KnowledgeInteractionMention {
+  medicineId: string;
+  otherMedicineId: string;
+  matchedTerm: string;
+  excerpt: string;
+  sourceName: string;
+  edition: string | null;
+  section: string | null;
+  jurisdiction: string | null;
+  url: string | null;
+  verificationStatus: 'verified' | 'unverified';
+}
+
+export interface KnowledgeMedicineRef {
+  id: string;
+  name: string;
+  genericName: string | null;
+  brandName: string | null;
+  ingredients: string[];
+}
+
 export interface SideEffectKnowledgeLookup {
   findDocumentedSideEffects(
     elderId: string,
-    medicines: { id: string; name: string; genericName: string | null; brandName: string | null; ingredients: string[] }[],
+    medicines: KnowledgeMedicineRef[],
     symptoms: { id: string; label: string; synonyms: string[] }[],
   ): Promise<KnowledgeSideEffectMatch[]>;
+  /** Optional: label-documented interaction mentions between the given medicines. */
+  findLabelInteractions?(elderId: string, medicines: KnowledgeMedicineRef[]): Promise<KnowledgeInteractionMention[]>;
 }

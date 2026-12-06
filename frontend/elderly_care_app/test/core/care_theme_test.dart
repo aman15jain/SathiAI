@@ -102,8 +102,11 @@ void main() {
       await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
       await tester.pumpAndSettle();
       expect(_isSathi(_themeAt(tester, find.byType(ProfileScreen))), isTrue);
-      expect(find.text('Caregiver'), findsOneWidget);
+      expect(find.text('Caregiver account'), findsOneWidget);
 
+      // The Settings tile is further down the profile page.
+      await tester.ensureVisible(find.text('Settings'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(_isSathi(_themeAt(tester, find.byType(SettingsScreen))), isTrue);
@@ -123,8 +126,11 @@ void main() {
       await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
       await tester.pumpAndSettle();
       expect(_isSathi(_themeAt(tester, find.byType(ProfileScreen))), isTrue);
-      expect(find.text('Elder'), findsOneWidget);
+      expect(find.text('Elder account'), findsOneWidget);
 
+      // The Settings tile is further down the profile page.
+      await tester.ensureVisible(find.text('Settings'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(_isSathi(_themeAt(tester, find.byType(SettingsScreen))), isTrue);

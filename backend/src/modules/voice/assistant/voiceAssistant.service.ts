@@ -215,7 +215,7 @@ export class VoiceAssistantService {
       state.pending = undefined;
       state.awaiting = undefined;
       if (role === 'CAREGIVER') return act('EMERGENCY_SOS', P.caregiverEmergency(), { type: 'NAVIGATE', screen: 'alerts' });
-      await this.recordSideEffect(ctx.userId, u.raw);
+      await this.recordSideEffect(ctx.userId, u.raw, ctx.style);
       return act('EMERGENCY_SOS', P.emergencyRedFlag(), { type: 'TRIGGER_SOS' });
     }
 
@@ -338,7 +338,7 @@ export class VoiceAssistantService {
         return act('EMERGENCY_SOS', P.sos(), { type: 'TRIGGER_SOS' });
       case 'SIDE_EFFECT_REPORT': {
         if (role !== 'ELDER') return info('SIDE_EFFECT_REPORT', P.notForYourAccount());
-        const result = await this.recordSideEffect(userId, ctx.u.raw);
+        const result = await this.recordSideEffect(userId, ctx.u.raw, ctx.style);
         return info('SIDE_EFFECT_REPORT', result?.message ?? P.sideEffectFailed(), ['safety']);
       }
       case 'DOSE_ACTION':
@@ -879,10 +879,10 @@ export class VoiceAssistantService {
     }
   }
 
-  private async recordSideEffect(elderId: string, text: string) {
+  private async recordSideEffect(elderId: string, text: string, style?: string) {
     if (!this.deps.safety) return null;
     try {
-      return await this.deps.safety.reportSideEffect(elderId, text, 'VOICE');
+      return await this.deps.safety.reportSideEffect(elderId, text, 'VOICE', style);
     } catch (err) {
       logger.error({ err }, 'recording a voice side-effect report failed');
       return null;

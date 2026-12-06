@@ -1,6 +1,6 @@
 import { env } from '../../config/env';
 import { AppError } from '../../common/errors/AppError';
-import type { KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
+import type { KnowledgeInteractionMention, KnowledgeMedicineRef, KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
 import type { AiAnswer, AiOrchestratorClient, InformationCitation, MedicineDescriptor, MedicineInformation } from './ai.types';
 
 interface HttpCitation {
@@ -10,6 +10,11 @@ interface HttpCitation {
   page: string | null;
   section: string | null;
   verification_status: 'verified' | 'unverified';
+  jurisdiction?: string | null;
+  publication_date?: string | null;
+  version?: string | null;
+  url?: string | null;
+  notice?: string | null;
 }
 
 interface AgentHttpResponse {
@@ -39,6 +44,13 @@ interface AgentHttpResponse {
     excerpt: string;
     citation: HttpCitation;
   }[];
+  interaction_mentions?: {
+    medicine_id: string;
+    other_medicine_id: string;
+    matched_term: string;
+    excerpt: string;
+    citation: HttpCitation;
+  }[];
 }
 
 const UNAVAILABLE = 'The AI assistant is unavailable right now. Please try again shortly.';
@@ -51,6 +63,11 @@ function toCitation(c: HttpCitation): InformationCitation {
     page: c.page,
     section: c.section,
     verificationStatus: c.verification_status === 'verified' ? 'verified' : 'unverified',
+    jurisdiction: c.jurisdiction ?? null,
+    publicationDate: c.publication_date ?? null,
+    version: c.version ?? null,
+    url: c.url ?? null,
+    notice: c.notice ?? null,
   };
 }
 
@@ -149,11 +166,33 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
       verificationStatus: m.citation.verification_status === 'verified' ? 'verified' : 'unverified',
     }));
   }
+
+  async findInteractionMentions(elderId: string, medicines: KnowledgeMedicineRef[]): Promise<KnowledgeInteractionMention[]> {
+    const data = await this.call({
+      elder_id: elderId,
+      mode: 'interaction_lookup',
+      medicines: medicines.map((m) => ({ id: m.id, ...descriptorBody(m) })),
+      language: 'en',
+    });
+    return (data.interaction_mentions ?? []).map((m) => ({
+      medicineId: m.medicine_id,
+      otherMedicineId: m.other_medicine_id,
+      matchedTerm: m.matched_term,
+      excerpt: m.excerpt,
+      sourceName: m.citation.source_name,
+      edition: m.citation.edition,
+      section: m.citation.section,
+      jurisdiction: m.citation.jurisdiction ?? null,
+      url: m.citation.url ?? null,
+      verificationStatus: m.citation.verification_status === 'verified' ? 'verified' : 'unverified',
+    }));
+  }
 }
 
 /** Adapts the orchestrator client to the safety module's optional knowledge lookup. */
 export function sideEffectKnowledgeFrom(client: AiOrchestratorClient) {
   return {
+    findLabelInteractions: (elderId: string, medicines: KnowledgeMedicineRef[]) => client.findInteractionMentions(elderId, medicines),
     findDocumentedSideEffects: (
       elderId: string,
       medicines: { id: string; name: string; genericName: string | null; brandName: string | null; ingredients: string[] }[],

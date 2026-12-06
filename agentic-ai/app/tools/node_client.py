@@ -29,5 +29,11 @@ class NodeApiClient:
     async def get_medicine_context(self, elder_id: str) -> dict:
         return await self._get(f"/internal/elders/{elder_id}/medicine-context")
 
+    async def get_medication_safety_context(self, elder_id: str) -> dict:
+        """Phase 17: the elder's structured medication context (medicines, prescriptions, confirmed
+        dose history, allergies, health profile, earlier symptom reports, open safety concerns,
+        wearable snapshot). Fetched per question; never stored or embedded."""
+        return await self._get(f"/internal/elders/{elder_id}/medication-safety-context")
+
     async def get_caregiver_insight_context(self, elder_id: str) -> dict:
         return await self._get(f"/internal/elders/{elder_id}/caregiver-insight-context")

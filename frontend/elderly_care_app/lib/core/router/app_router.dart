@@ -28,6 +28,8 @@ import '../../features/games/presentation/memory_match_screen.dart';
 import '../../features/games/presentation/pattern_recognition_screen.dart';
 import '../../features/games/presentation/sequence_recall_screen.dart';
 import '../../features/health/presentation/health_screen.dart';
+import '../../features/health_tracker/presentation/health_logs_screen.dart';
+import '../../features/health_tracker/presentation/health_tracker_screen.dart';
 import '../../features/home/presentation/caregiver_home_screen.dart';
 import '../../features/home/presentation/elder_home_screen.dart';
 import '../../features/medicines/domain/medicine_models.dart';
@@ -183,6 +185,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       // Caregiver view of a linked elder (the backend enforces the accepted family link).
       // Wearables (Phase 14): the elder's own data, and a caregiver's read-only view of a linked elder.
+      // Health Tracker: the elder's own record, or a linked elder's for a caregiver.
+      GoRoute(path: '/health', builder: (context, state) => const HealthTrackerScreen()),
+      GoRoute(path: '/health/logs', builder: (context, state) => const HealthLogsScreen()),
+      GoRoute(
+        path: '/health/elder/:elderId',
+        builder: (context, state) => HealthTrackerScreen(elderId: state.pathParameters['elderId']),
+      ),
+      GoRoute(
+        path: '/health/elder/:elderId/logs',
+        builder: (context, state) => HealthLogsScreen(elderId: state.pathParameters['elderId']),
+      ),
       GoRoute(path: '/wearables', builder: (context, state) => const WearablesScreen()),
       GoRoute(
         path: '/wearables/metric/:metric',

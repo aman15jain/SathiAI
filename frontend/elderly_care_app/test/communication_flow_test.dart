@@ -62,6 +62,13 @@ Future<void> _openConnect(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Messages → Asha's conversation, where the call buttons are.
+Future<void> _openChat(WidgetTester tester) async {
+  await _openConnect(tester);
+  await tester.tap(find.byKey(const ValueKey('chat-$_asha')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('connects after login and shows family with an unread badge', (
     tester,
@@ -69,10 +76,14 @@ void main() {
     final h = await _login(tester);
     expect(h.realtime.connectCount, 1);
     await _openConnect(tester);
+    expect(find.text('Messages'), findsOneWidget);
     expect(find.text('Asha'), findsOneWidget);
     expect(find.text('2'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('chat-$_asha')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('call-$_asha')), findsOneWidget);
     expect(find.byKey(const ValueKey('video-$_asha')), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
   });
 
   testWidgets(
@@ -84,7 +95,7 @@ void main() {
         'available': true,
         'call': _call('RINGING'),
       };
-      await _openConnect(tester);
+      await _openChat(tester);
 
       await tester.tap(find.byKey(const ValueKey('call-$_asha')));
       await tester.pumpAndSettle();
@@ -181,7 +192,7 @@ void main() {
     final h = await _login(tester);
     h.communication.relayOnly = true;
     h.realtime.acks['call:start'] = (_) => {'ok': true, 'available': true, 'call': _call('RINGING')};
-    await _openConnect(tester);
+    await _openChat(tester);
     await tester.tap(find.byKey(const ValueKey('call-$_asha')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Call').last);
@@ -217,7 +228,7 @@ void main() {
         'available': false,
         'call': _call('MISSED'),
       };
-      await _openConnect(tester);
+      await _openChat(tester);
       await tester.tap(find.byKey(const ValueKey('video-$_asha')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Call').last);
@@ -239,7 +250,7 @@ void main() {
       'available': true,
       'call': _call('RINGING', media: 'VIDEO'),
     };
-    await _openConnect(tester);
+    await _openChat(tester);
     await tester.tap(find.byKey(const ValueKey('video-$_asha')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Call').last);
@@ -289,6 +300,8 @@ void main() {
     expect(h.realtime.sentEvents, contains('message:read'));
 
     await tester.enterText(find.byType(TextField), 'Yes, lunch done');
+    // The mic button turns into Send once there is text.
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
     expect(find.text('Yes, lunch done'), findsOneWidget);

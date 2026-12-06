@@ -3,12 +3,19 @@ from fastapi import Depends, Header, HTTPException
 from app.config import Settings, get_settings
 from app.embeddings.provider import get_embeddings
 from app.rag.chain import create_chat_model
-from app.rag.ingest import build_name_lookup, ingest_knowledge_base, load_medicine_entries
+import logging
+
+from app.rag.ingest import build_name_lookup, ingest_knowledge_base, is_rate_limit, load_medicine_entries, load_reference_topics
 from app.rag.retriever import MedicineKnowledgeRetriever
-from app.rag.vector_store import KnowledgeVectorStore, create_pgvector_store
+from app.rag.vector_store import KnowledgeVectorStore, create_pgvector_store, id_prefix_for
 from app.tools.node_client import NodeApiClient
 
+logger = logging.getLogger(__name__)
+
 _node_client: NodeApiClient | None = None
+#: True when the last sync stopped on an embedding quota/rate limit: stored vectors are served and
+#: the remaining chunks are embedded by the next sync (restart or `python -m app.rag`).
+_sync_incomplete = False
 _medicine_knowledge_retriever: MedicineKnowledgeRetriever | None = None
 
 
@@ -34,10 +41,21 @@ def get_medicine_knowledge_retriever(settings: Settings = Depends(get_settings))
     global _medicine_knowledge_retriever
     if _medicine_knowledge_retriever is None:
         entries = load_medicine_entries()
+        topics = load_reference_topics()
 
         def store_factory() -> KnowledgeVectorStore:
-            store = KnowledgeVectorStore(create_pgvector_store(settings, get_embeddings(settings)))
-            ingest_knowledge_base(store, entries, settings.embedding_model)
+            global _sync_incomplete
+            store = KnowledgeVectorStore(create_pgvector_store(settings, get_embeddings(settings)), id_prefix_for(settings.effective_collection))
+            try:
+                report = ingest_knowledge_base(store, entries, settings.embedding_model_id, topics, settings.rag_sync_max_embedding_calls, settings.embedding_provider != "local")
+                _sync_incomplete = report.pending > 0
+            except Exception as exc:
+                # A quota/rate limit while embedding NEW chunks must not take down retrieval over the
+                # vectors already stored. Any other failure (connection, auth, schema) still fails.
+                if not is_rate_limit(exc) or not store.stored_hashes():
+                    raise
+                _sync_incomplete = True
+                logger.warning("Knowledge-base sync incomplete (embedding rate limit/quota); serving stored vectors")
             return store
 
         _medicine_knowledge_retriever = MedicineKnowledgeRetriever(
@@ -45,13 +63,17 @@ def get_medicine_knowledge_retriever(settings: Settings = Depends(get_settings))
             store_factory=store_factory,
             chat_model=create_chat_model(settings),
             entries=entries,
+            topics=topics,
         )
     return _medicine_knowledge_retriever
 
 
 def knowledge_base_status() -> str:
     """"ready" / "pending" / "failed", or "not_initialised" before the retriever exists."""
-    return _medicine_knowledge_retriever.status if _medicine_knowledge_retriever else "not_initialised"
+    if _medicine_knowledge_retriever is None:
+        return "not_initialised"
+    status = _medicine_knowledge_retriever.status
+    return "ready_sync_incomplete" if status == "ready" and _sync_incomplete else status
 
 
 def require_internal_api_key(

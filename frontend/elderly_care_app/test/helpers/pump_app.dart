@@ -4,6 +4,7 @@ import 'package:elderly_care_app/core/services/location_service.dart';
 import 'package:elderly_care_app/core/services/phone_service.dart';
 import 'package:elderly_care_app/features/care_providers/data/care_providers_repository.dart';
 import 'package:elderly_care_app/features/communication/data/call_media_engine.dart';
+import 'package:elderly_care_app/features/communication/data/chat_media.dart';
 import 'package:elderly_care_app/features/communication/data/communication_repository.dart';
 import 'package:elderly_care_app/features/communication/data/realtime_service.dart';
 import 'package:elderly_care_app/core/services/voice_input_service.dart';
@@ -18,11 +19,13 @@ import 'package:elderly_care_app/features/dashboard/data/dashboard_repository.da
 import 'package:elderly_care_app/features/emergency/data/emergency_repository.dart';
 import 'package:elderly_care_app/features/family/data/family_repository.dart';
 import 'package:elderly_care_app/features/games/data/games_repository.dart';
+import 'package:elderly_care_app/features/health_tracker/data/health_tracker_repository.dart';
 import 'package:elderly_care_app/features/medicines/data/medicines_repository.dart';
 import 'package:elderly_care_app/features/medication_safety/data/medication_safety_repository.dart';
 import 'package:elderly_care_app/features/wearables/data/health_platform_service.dart';
 import 'package:elderly_care_app/features/wearables/data/wearables_repository.dart';
 import 'package:elderly_care_app/features/notifications/data/notifications_repository.dart';
+import 'package:elderly_care_app/features/profile/data/profile_photo_picker.dart';
 import 'package:elderly_care_app/features/voice/data/voice_repository.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,8 +34,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../fakes/fake_auth_repository.dart';
 import '../fakes/fake_communication.dart';
 import '../fakes/fake_data_repositories.dart';
+import '../fakes/fake_health_tracker.dart';
 import '../fakes/fake_location_service.dart';
 import '../fakes/fake_offline_infra.dart';
+import '../fakes/fake_profile_photo_picker.dart';
 import '../fakes/fake_voice_services.dart';
 import '../fakes/in_memory_secure_store.dart';
 
@@ -58,6 +63,10 @@ typedef TestHarness = ({
   FakeRealtimeService realtime,
   FakeCommunicationRepository communication,
   FakeCallMediaEngines callEngines,
+  FakeProfilePhotoPicker photoPicker,
+  FakeChatMediaPicker mediaPicker,
+  FakeVoiceNoteRecorder voiceRecorder,
+  FakeHealthTrackerRepository healthTracker,
 });
 
 /// Pumps the full app with every network-touching repository replaced by an in-memory
@@ -101,6 +110,10 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
     realtime: FakeRealtimeService(),
     communication: FakeCommunicationRepository(),
     callEngines: FakeCallMediaEngines(),
+    photoPicker: FakeProfilePhotoPicker(),
+    mediaPicker: FakeChatMediaPicker(),
+    voiceRecorder: FakeVoiceNoteRecorder(),
+    healthTracker: FakeHealthTrackerRepository(),
   );
   if (restoredSession != null) {
     harness.auth.userToReturn = restoredSession;
@@ -133,6 +146,10 @@ Future<TestHarness> pumpApp(WidgetTester tester, {bool openLogin = true, AppUser
         realtimeServiceProvider.overrideWithValue(harness.realtime),
         communicationRepositoryProvider.overrideWithValue(harness.communication),
         callMediaEngineFactoryProvider.overrideWithValue(harness.callEngines.create),
+        profilePhotoPickerProvider.overrideWithValue(harness.photoPicker),
+        chatMediaPickerProvider.overrideWithValue(harness.mediaPicker),
+        voiceNoteRecorderProvider.overrideWithValue(harness.voiceRecorder),
+        healthTrackerRepositoryProvider.overrideWithValue(harness.healthTracker),
         localCacheProvider.overrideWithValue(LocalCache(InMemoryKeyValueStore())),
       ],
       child: const ElderlyCareApp(),

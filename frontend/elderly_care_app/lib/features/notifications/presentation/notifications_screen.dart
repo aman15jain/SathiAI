@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../shared/widgets/care/care_states.dart';
 import '../../../shared/widgets/error_view.dart';
@@ -86,7 +87,18 @@ class _NotificationCard extends ConsumerWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(color: sos ? const Color(0xFFFDECEA) : CareColors.accentWarmSoft, borderRadius: BorderRadius.circular(16)),
-                  child: Icon(sos ? Icons.sos : (notification.type == AppNotificationType.medicationSafety ? Icons.health_and_safety_outlined : Icons.medication_outlined), size: 26, color: sos ? const Color(0xFFC62828) : CareColors.accentWarm),
+                  child: Icon(
+                    sos
+                        ? Icons.sos
+                        : switch (notification.type) {
+                            AppNotificationType.medicationSafety => Icons.health_and_safety_outlined,
+                            AppNotificationType.newMessage => Icons.chat_bubble_outline,
+                            AppNotificationType.missedCall => Icons.call_missed,
+                            _ => Icons.medication_outlined,
+                          },
+                    size: 26,
+                    color: sos ? const Color(0xFFC62828) : CareColors.accentWarm,
+                  ),
                 ),
                 if (unread)
                   Positioned(
@@ -119,6 +131,12 @@ class _NotificationCard extends ConsumerWidget {
                       onPressed: () => context.push('/safety/${notification.elderId}'),
                       icon: const Icon(Icons.health_and_safety_outlined),
                       label: const Text('View safety report'),
+                    ),
+                  if ((notification.type == AppNotificationType.newMessage || notification.type == AppNotificationType.missedCall) && notification.peerId != null)
+                    TextButton.icon(
+                      onPressed: () => context.push('/connect/chat/${notification.peerId}'),
+                      icon: const Icon(Icons.chat_outlined),
+                      label: Text(AppStrings.of(context).chat),
                     ),
                 ],
               ),

@@ -14,7 +14,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-LicenseStatus = Literal["permission_pending", "permission_granted", "open_license", "prohibited"]
+#: educational_use: a non-commercial academic project storing a document whose file carries no
+#: retrieval restriction, on the project's own stated basis (NOT the publisher's permission). Requires a
+#: pinned file hash and is never valid for a file that carries a restriction notice.
+LicenseStatus = Literal["permission_pending", "permission_granted", "open_license", "educational_use", "prohibited"]
 
 
 class LicenseNotConfirmedError(PermissionError):
@@ -45,6 +48,8 @@ class SourceManifest(BaseModel):
             raise ValueError("permission_granted requires permission_reference, permission_confirmed_by and permission_confirmed_on")
         if self.license_status == "open_license" and not self.permission_reference:
             raise ValueError("open_license requires permission_reference (the licence name/URL)")
+        if self.license_status == "educational_use" and not (self.permission_reference and self.permission_confirmed_on and self.file_sha256):
+            raise ValueError("educational_use requires permission_reference (the stated basis), permission_confirmed_on and a pinned file_sha256")
         return self
 
     @classmethod
@@ -96,6 +101,8 @@ def assert_storage_permitted(manifest: SourceManifest | None, *, restriction_not
             f"The document carries a copyright restriction (\"{restriction_notice[0]}\"); only recorded written permission "
             "(license_status=permission_granted) allows storing it."
         )
+    if manifest.license_status == "educational_use" and (not sha256 or manifest.file_sha256 != sha256):
+        raise LicenseNotConfirmedError("educational_use covers only the exact file it pins (SHA-256 missing or different). Nothing was stored.")
     if "retrieval_storage" not in manifest.allowed_uses:
         raise LicenseNotConfirmedError("The recorded permission does not include retrieval_storage. Nothing was stored.")
     if manifest.file_sha256 and sha256 and manifest.file_sha256 != sha256:

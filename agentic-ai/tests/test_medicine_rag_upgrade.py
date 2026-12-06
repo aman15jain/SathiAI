@@ -108,6 +108,13 @@ def test_answers_carry_citations_with_source_edition_page_and_verification() -> 
         "page": "533-534",
         "section": "side_effects",
         "verification_status": "verified",
+        # Phase 17 provenance fields; this fixture source has none.
+        "jurisdiction": None,
+        "publication_date": None,
+        "version": None,
+        "url": None,
+        "notice": None,
+        "chapter": None,
     }
     assert "not medical advice" in res.response
     assert res.action is None
@@ -234,7 +241,7 @@ def test_medicine_information_mode_returns_cited_sections_and_marks_missing_ones
     assert info["matched"] and info["confidence"] == "medium"
     sections = {s["key"]: s for s in info["sections"]}
     assert sections["side_effects"]["available"] and sections["side_effects"]["citations"][0]["verification_status"] == "unverified"
-    assert sections["side_effects"]["note"] == "From a summary that has not been clinically verified."
+    assert sections["side_effects"]["note"] == "From a source that has not been clinically verified for this app."
     assert sections["dosage"] == {
         "key": "dosage",
         "title": "Dosage",

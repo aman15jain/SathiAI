@@ -56,6 +56,9 @@ void main() {
     expect(find.text('Good day, Rose'), findsOneWidget);
 
     await _openTab(tester, 'Profile');
+    // The Settings tile is further down the profile page.
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.textContaining('coming soon'), findsNothing);

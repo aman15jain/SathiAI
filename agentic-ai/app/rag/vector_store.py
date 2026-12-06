@@ -10,6 +10,14 @@ from sqlalchemy import select
 from app.config import Settings
 
 
+#: The collection the first releases used; its row ids are the plain chunk ids.
+LEGACY_COLLECTION = "medicine_knowledge"
+
+
+def id_prefix_for(collection: str) -> str:
+    return "" if collection == LEGACY_COLLECTION else f"{collection}:"
+
+
 class VectorStoreConfigError(ValueError):
     """The vector database connection isn't configured."""
 
@@ -33,7 +41,7 @@ def create_pgvector_store(settings: Settings, embeddings: Embeddings) -> VectorS
     return PGVector(
         embeddings=embeddings,
         connection=_to_psycopg_url(settings.vector_db_url),
-        collection_name=settings.rag_collection_name,
+        collection_name=settings.effective_collection,
         use_jsonb=True,
     )
 
@@ -43,24 +51,65 @@ class KnowledgeVectorStore:
     detail leaks out of this module. Wraps any LangChain `VectorStore`: `PGVector` in production,
     LangChain's `InMemoryVectorStore` in unit tests."""
 
-    def __init__(self, store: VectorStore):
+    def __init__(self, store: VectorStore, id_prefix: str = ""):
         self._store = store
+        #: LangChain's pgvector table keys rows by id across ALL collections, so a collection other than
+        #: the original one namespaces its row ids. Callers always see the plain chunk ids.
+        self._prefix = id_prefix
+
+    def _out(self, chunk_id: str) -> str:
+        return chunk_id[len(self._prefix):] if self._prefix and chunk_id.startswith(self._prefix) else chunk_id
+
+    def _strip(self, doc: Document) -> Document:
+        if doc.id:
+            doc.id = self._out(doc.id)
+        return doc
 
     def stored_hashes(self) -> dict[str, str]:
         """chunk id -> content hash for everything currently persisted in this collection."""
+        return {cid: h for cid, (h, _src) in self.stored_index().items()}
+
+    def stored_index(self) -> dict[str, tuple[str, str]]:
+        """chunk id -> (content hash, source id) for everything persisted in this collection."""
         ids = self._list_ids()
         if not ids:
             return {}
-        return {d.id: (d.metadata or {}).get("content_hash", "") for d in self._store.get_by_ids(ids) if d.id}
+        out = {}
+        for d in self._store.get_by_ids(ids):
+            if d.id:
+                meta = d.metadata or {}
+                out[self._out(d.id)] = (meta.get("content_hash", ""), meta.get("source", ""))
+        return out
 
     def upsert(self, chunks: list[Document]) -> None:
         """Embeds (via the store's embedding model) and writes; an existing id is overwritten."""
         if chunks:
-            self._store.add_documents(chunks, ids=[c.id for c in chunks])
+            self._store.add_documents(chunks, ids=[self._prefix + c.id for c in chunks])
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """Document embeddings with the store's own model (Gemini in production)."""
+        embeddings = getattr(self._store, "embeddings", None) or getattr(self._store, "embedding", None)
+        return embeddings.embed_documents(texts)  # type: ignore[union-attr]
+
+    def upsert_with_vectors(self, chunks: list[Document], vectors: list[list[float]]) -> None:
+        """Writes chunks with precomputed vectors (no embedding call); an existing id is overwritten."""
+        if not chunks:
+            return
+        if isinstance(self._store, InMemoryVectorStore):
+            for chunk, vector in zip(chunks, vectors):
+                rid = self._prefix + chunk.id
+                self._store.store[rid] = {"id": rid, "vector": vector, "text": chunk.page_content, "metadata": chunk.metadata}
+            return
+        self._store.add_embeddings(  # type: ignore[attr-defined]
+            texts=[c.page_content for c in chunks],
+            embeddings=vectors,
+            metadatas=[c.metadata for c in chunks],
+            ids=[self._prefix + c.id for c in chunks],
+        )
 
     def delete(self, ids: list[str]) -> None:
         if ids:
-            self._store.delete(ids=ids)
+            self._store.delete(ids=[self._prefix + i for i in ids])
 
     def as_retriever(self, medicine_id: str | None, k: int) -> BaseRetriever:
         search_kwargs: dict = {"k": k}
@@ -77,9 +126,10 @@ class KnowledgeVectorStore:
         converted here as 1 - distance so both backends mean the same thing."""
         if isinstance(self._store, InMemoryVectorStore):
             wanted = set(medicine_ids)
-            return self._store.similarity_search_with_score(query, k=k, filter=lambda doc: doc.metadata.get("medicine_id") in wanted)
+            hits = self._store.similarity_search_with_score(query, k=k, filter=lambda doc: doc.metadata.get("medicine_id") in wanted)
+            return [(self._strip(doc), score) for doc, score in hits]
         hits = self._store.similarity_search_with_score(query, k=k, filter={"medicine_id": {"$in": list(medicine_ids)}})
-        return [(doc, 1.0 - distance) for doc, distance in hits]
+        return [(self._strip(doc), 1.0 - distance) for doc, distance in hits]
 
     def _list_ids(self) -> list[str]:
         if isinstance(self._store, InMemoryVectorStore):

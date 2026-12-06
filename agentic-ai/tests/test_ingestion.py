@@ -41,11 +41,17 @@ def _manifest(**overrides) -> SourceManifest:
 # --- licence gate ---------------------------------------------------------------------------
 
 
-def test_the_repository_nfi_manifest_is_pending_and_the_gate_refuses_it() -> None:
+def test_the_repository_nfi_manifest_is_educational_use_pinned_to_one_file() -> None:
+    """Phase 17: the project team recorded non-commercial educational use (no IPC permission). The
+    gate accepts only the exact draft PDF it pins, and still refuses a file with a restriction notice."""
     manifest = SourceManifest.load(REPO_NFI_MANIFEST)
-    assert manifest.license_status == "permission_pending"
-    assert manifest.allowed_uses == []
-    with pytest.raises(LicenseNotConfirmedError, match="permission_pending"):
+    assert manifest.license_status == "educational_use"
+    assert "No written permission" in (manifest.permission_reference or "")
+    assert manifest.allowed_uses == ["retrieval_storage"]
+    assert_storage_permitted(manifest, restriction_notice=[], sha256=manifest.file_sha256)
+    with pytest.raises(LicenseNotConfirmedError, match="SHA-256"):
+        assert_storage_permitted(manifest, restriction_notice=[], sha256="0" * 64)
+    with pytest.raises(LicenseNotConfirmedError, match="copyright restriction"):
         assert_storage_permitted(manifest, restriction_notice=["stored in retrieval system"], sha256=manifest.file_sha256)
 
 

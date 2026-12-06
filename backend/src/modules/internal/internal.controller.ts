@@ -16,6 +16,17 @@ export class InternalController {
     }
   };
 
+  medicationSafetyContext: RequestHandler = async (req, res, next) => {
+    try {
+      const elderId = req.params.elderId;
+      if (!elderId) throw AppError.badRequest('elderId is required');
+      const context = await this.service.getMedicationSafetyContext(elderId);
+      res.json({ success: true, ...context });
+    } catch (e) {
+      next(e);
+    }
+  };
+
   caregiverInsightContext: RequestHandler = async (req, res, next) => {
     try {
       const elderId = req.params.elderId;

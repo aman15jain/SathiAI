@@ -23,7 +23,17 @@ String appRoleToApiString(AppRole role) {
 }
 
 class AppUser {
-  const AppUser({required this.id, required this.email, required this.role, required this.preferredLanguage, this.fullName, this.phone, this.notifyOnMissedDose});
+  const AppUser({
+    required this.id,
+    required this.email,
+    required this.role,
+    required this.preferredLanguage,
+    this.fullName,
+    this.phone,
+    this.notifyOnMissedDose,
+    this.memberSince,
+    this.photoUpdatedAt,
+  });
 
   final String id;
   final String email;
@@ -37,6 +47,15 @@ class AppUser {
   /// Only meaningful for a caregiver account; null for an elder/admin.
   final bool? notifyOnMissedDose;
 
+  /// When the account was created (the profile's "member since"); null from an older backend.
+  final DateTime? memberSince;
+
+  /// When the profile photo last changed; null when there is no photo. The photo itself is
+  /// fetched separately (GET /api/users/me/photo) and refetched whenever this changes.
+  final DateTime? photoUpdatedAt;
+
+  bool get hasPhoto => photoUpdatedAt != null;
+
   /// A short, friendly display name — falls back to the part of the email before '@'.
   String get displayName => fullName?.trim().isNotEmpty == true ? fullName! : email.split('@').first;
 
@@ -48,7 +67,11 @@ class AppUser {
     fullName: json['fullName'] as String?,
     phone: json['phone'] as String?,
     notifyOnMissedDose: json['notifyOnMissedDose'] as bool?,
+    memberSince: _parseDate(json['memberSince']),
+    photoUpdatedAt: _parseDate(json['photoUpdatedAt']),
   );
+
+  static DateTime? _parseDate(Object? value) => value is String ? DateTime.tryParse(value)?.toLocal() : null;
 
   /// A copy with the Edit Profile fields replaced. Pass `phone: null` with [clearPhone] to remove it.
   AppUser copyWith({String? fullName, String? phone, bool clearPhone = false, String? preferredLanguage, bool? notifyOnMissedDose}) => AppUser(
@@ -59,5 +82,7 @@ class AppUser {
     fullName: fullName ?? this.fullName,
     phone: clearPhone ? null : (phone ?? this.phone),
     notifyOnMissedDose: notifyOnMissedDose ?? this.notifyOnMissedDose,
+    memberSince: memberSince,
+    photoUpdatedAt: photoUpdatedAt,
   );
 }

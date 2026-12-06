@@ -33,7 +33,7 @@ describe('family communication REST API', () => {
     const ids = await setup(app);
     const elderContacts = await request(app).get('/api/communication/contacts').set(auth(ids.elderToken));
     expect(elderContacts.status).toBe(200);
-    expect(elderContacts.body.contacts).toEqual([{ userId: ids.caregiverId, name: 'Alex', role: 'CAREGIVER', online: false, unread: 0, lastMessage: null }]);
+    expect(elderContacts.body.contacts).toEqual([{ userId: ids.caregiverId, name: 'Alex', role: 'CAREGIVER', online: false, unread: 0, lastMessage: null, photoUpdatedAt: null }]);
     const strangerContacts = await request(app).get('/api/communication/contacts').set(auth(ids.strangerToken));
     expect(strangerContacts.body.contacts).toEqual([]);
   });

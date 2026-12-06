@@ -191,6 +191,16 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
               MedicineSafetySummaryCard(elderId: null, onOpen: () => context.push('/medicines/safety')),
               const SizedBox(height: CareSpacing.lg),
               WearableSummaryCard(elderId: null, onOpen: () => context.push('/wearables')),
+              const SizedBox(height: CareSpacing.md),
+              // Health Tracker: readings, trends, today's medicines and the watch. Last, so the
+              // tiles above keep their places.
+              _HomeTile(
+                icon: Icons.monitor_heart_outlined,
+                color: CareColors.danger,
+                background: CareColors.dangerSoft,
+                label: s.healthTrackerTitle,
+                onTap: () => context.push('/health'),
+              ),
             ],
           ),
         ),

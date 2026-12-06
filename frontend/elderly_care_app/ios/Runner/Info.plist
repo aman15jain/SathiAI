@@ -33,9 +33,11 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is included once, only when you press the Emergency SOS button, so your caregivers know where to find you.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Your microphone is used only while you are speaking to the voice assistant or are on a family call you started or answered. Nothing is recorded.</string>
+	<string>Your microphone is used only while you are speaking to the voice assistant, are on a family call you started or answered, or are recording a voice message you choose to send. Calls are never recorded.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Your camera is used only during a video call with your family that you started or answered. Nothing is recorded.</string>
+	<string>Your camera is used during a video call with your family that you started or answered, and when you take a profile photo or a photo or video to send in a family chat. Calls are never recorded.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo for your profile picture, or a photo or video to send in a family chat. Only what you pick is uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Speech recognition turns what you say to the voice assistant into text, so the app can respond to you.</string>
 	<key>UIApplicationSceneManifest</key>
