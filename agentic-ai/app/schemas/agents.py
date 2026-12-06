@@ -19,11 +19,20 @@ class SymptomTerm(BaseModel):
     synonyms: list[str] = Field(default_factory=list, max_length=20)
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=2000)
+
+
 class AgentRequest(BaseModel):
     elder_id: str
     mode: Literal["medicine_query", "caregiver_insight", "general_question", "medicine_information", "side_effect_lookup", "interaction_lookup"]
     query: str | None = None
     language: str = "en"
+    #: general_question mode: earlier general-chat turns, oldest first (never app data).
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
+    #: False for a caregiver's question: reference information only, no elder record is read.
+    use_patient_context: bool = True
     #: medicine_information mode.
     medicine: MedicineDescriptor | None = None
     #: side_effect_lookup mode.
@@ -98,6 +107,8 @@ class AgentResponse(BaseModel):
     success: bool = True
     type: Literal["information", "action"] = "information"
     response: str
+    #: The same answer without the written source reference, for reading aloud.
+    spoken_response: str | None = None
     language: str
     sources: list[str] = Field(default_factory=list)
     # Agents are read-only: they never produce an action for Flutter to execute. Typed `None`, not

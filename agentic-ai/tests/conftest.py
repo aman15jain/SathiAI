@@ -7,6 +7,7 @@ import pytest
 for _name, _value in {
     "LLM_PROVIDER": "mock",
     "LLM_API_KEY": "",
+    "SARVAM_API_KEY": "",
     "EMBEDDING_PROVIDER": "gemini",
     "EMBEDDING_API_KEY": "test-key",
     "VECTOR_DB_URL": "",

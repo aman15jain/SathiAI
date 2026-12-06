@@ -1,4 +1,5 @@
 import 'package:elderly_care_app/features/voice/domain/voice_models.dart';
+import 'package:elderly_care_app/features/voice/presentation/voice_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,7 +31,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.mic));
     await tester.pumpAndSettle();
 
-    expect(find.text('"did I take my medicine today"'), findsOneWidget);
+    expect(find.text('did I take my medicine today'), findsOneWidget);
     expect(find.text("You've taken 1 out of 1 medicines today. Well done!"), findsOneWidget);
     expect(harness.voice.lastTranscript, 'did I take my medicine today');
     expect(harness.voiceOutput.lastSpoken, "You've taken 1 out of 1 medicines today. Well done!");
@@ -89,7 +90,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.mic));
     await tester.pumpAndSettle();
 
-    expect(find.text('Voice Assistant'), findsOneWidget);
+    expect(find.byType(VoiceScreen), findsOneWidget);
   });
 
   testWidgets('when nothing is heard, shows a try-again error and keeps the mic enabled', (tester) async {

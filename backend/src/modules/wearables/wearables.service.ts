@@ -4,7 +4,8 @@ import type { AuditLogger } from '../../common/audit/auditLog';
 import { AppError } from '../../common/errors/AppError';
 import type { AuthContext } from '../../common/middleware/authenticate';
 import { addDays, dayKey } from '../../common/utils/dateRange';
-import { DEMO_DEVICE, DEMO_SOURCE, generateDemoRecords } from './demoData';
+import { logger } from '../../config/logger';
+import { DEMO_DEVICE, DEMO_HISTORY_DAYS, DEMO_SOURCE, generateDemoRecords } from './demoData';
 import { HEALTH_METRICS, HEALTH_METRIC_TYPES, isHealthMetricType, type HealthMetricType } from './healthMetrics';
 import { computeHealthSummary, type HealthSummary } from './healthSummary';
 import type { HealthDataOrigin, HealthRecordInput, WearableConnectionRecord, WearablePlatform, WearablesRepository } from './wearables.types';
@@ -30,6 +31,7 @@ export interface WearableSnapshot {
   lastSleep: { totalMinutes: number; end: string } | null;
 }
 const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+const DEMO_TOP_UP_MS = 60 * 60_000;
 
 /** One record as the app sends it after reading Health Connect / Apple Health. */
 export interface IncomingHealthRecord {
@@ -78,6 +80,8 @@ function connectionView(c: WearableConnectionRecord) {
  */
 export class WearablesService {
   private readonly now: () => Date;
+  /** Demo loads in progress, so parallel requests for one elder share a single load. */
+  private readonly demoLoads = new Map<string, Promise<unknown>>();
 
   constructor(private readonly deps: WearablesDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -98,6 +102,7 @@ export class WearablesService {
   }
 
   async status(elderId: string) {
+    await this.ensureDemoData(elderId);
     const [connections, settings] = await Promise.all([this.deps.repo.listConnections(elderId), this.deps.repo.getSettings(elderId)]);
     const visible = connections.filter((c) => (this.deps.demoMode ? c.platform === 'DEMO' : c.platform !== 'DEMO'));
     return {
@@ -203,6 +208,7 @@ export class WearablesService {
   }
 
   async summary(elderId: string, days: number): Promise<HealthSummary & { demoMode: boolean; demoLabel: string | null; connections: ReturnType<typeof connectionView>[]; lastSyncAt: string | null }> {
+    await this.ensureDemoData(elderId);
     const now = this.now();
     // One extra day so last night's sleep (which starts the previous evening) is included.
     const records = await this.deps.repo.listRecords(elderId, this.origin, addDays(now, -days), now);
@@ -245,6 +251,7 @@ export class WearablesService {
   }
 
   async history(elderId: string, metric: HealthMetricType, days: number) {
+    await this.ensureDemoData(elderId);
     const now = this.now();
     const rows = await this.deps.repo.listRecords(elderId, this.origin, addDays(now, -(days - 1)), now, [metric]);
     return {
@@ -264,6 +271,33 @@ export class WearablesService {
     if (!this.deps.demoMode) throw AppError.notFound('Resource not found');
   }
 
+  /**
+   * Demo mode only: stores the synthetic watch data the first time an elder's health data is read,
+   * and tops it up when it is over an hour old. An elder who disconnected the demo watch stays
+   * disconnected. A failed load never breaks the screen.
+   */
+  async ensureDemoData(elderId: string): Promise<void> {
+    if (!this.deps.demoMode) return;
+    let load = this.demoLoads.get(elderId);
+    if (!load) {
+      const connection = await this.deps.repo.findConnection(elderId, 'DEMO');
+      load = this.demoLoads.get(elderId);
+      if (!load) {
+        const now = this.now();
+        const last = connection?.lastSyncAt ?? null;
+        if (connection && connection.status !== 'CONNECTED') return;
+        if (last && now.getTime() - last.getTime() < DEMO_TOP_UP_MS) return;
+        load = (connection ? this.demoReload(elderId, false, true) : this.demoConnect(elderId))
+          .catch((err) => logger.warn({ err }, 'demo wearable data could not be loaded'))
+          .finally(() => this.demoLoads.delete(elderId));
+        this.demoLoads.set(elderId, load);
+        // Today's data is already there: show it now and refresh in the background.
+        if (last && dayKey(last) === dayKey(now)) return;
+      }
+    }
+    await load;
+  }
+
   /** Demo "connect": no device or platform permission — synthetic records only, labelled as such. */
   async demoConnect(elderId: string) {
     this.assertDemo();
@@ -271,14 +305,19 @@ export class WearablesService {
     return this.demoReload(elderId, false);
   }
 
-  /** Regenerates the deterministic demo history up to now. reset=true first clears DEMO rows. */
-  async demoReload(elderId: string, reset: boolean) {
+  /**
+   * Regenerates the deterministic demo history up to now. reset=true first clears DEMO rows;
+   * topUp=true only generates the days since the last load.
+   */
+  async demoReload(elderId: string, reset: boolean, topUp = false) {
     this.assertDemo();
     const now = this.now();
     const connection = await this.deps.repo.findConnection(elderId, 'DEMO');
     if (!connection || connection.status !== 'CONNECTED') throw AppError.conflict('Connect the demo source first.');
     const removed = reset ? await this.deps.repo.deleteDemoRecords(elderId) : 0;
-    const records = generateDemoRecords(elderId, now).map<HealthRecordInput>((r) => ({
+    const last = connection.lastSyncAt;
+    const days = topUp && last ? Math.min(DEMO_HISTORY_DAYS, Math.ceil((now.getTime() - last.getTime()) / 86_400_000) + 1) : DEMO_HISTORY_DAYS;
+    const records = generateDemoRecords(elderId, now, days).map<HealthRecordInput>((r) => ({
       elderId,
       origin: 'DEMO',
       platform: 'DEMO',
@@ -293,8 +332,8 @@ export class WearablesService {
       dedupeKey: r.dedupeKey,
       metadata: r.metadata as Prisma.InputJsonValue,
       syncedAt: now,
-      // Today's totals grow as the day goes on.
-      replaceExisting: ['STEPS', 'DISTANCE', 'WALKING_DURATION', 'ACTIVE_CALORIES', 'TOTAL_CALORIES', 'FLOORS_CLIMBED'].includes(r.metricType),
+      // A day's totals grow until the day is over, so only days from the last load on can change.
+      replaceExisting: !!last && dayKey(r.startTime) >= dayKey(last) && ['STEPS', 'DISTANCE', 'WALKING_DURATION', 'ACTIVE_CALORIES', 'TOTAL_CALORIES', 'FLOORS_CLIMBED'].includes(r.metricType),
     }));
     const saved = await this.deps.repo.saveRecords(records);
     const updated = await this.deps.repo.recordSync(elderId, 'DEMO', { status: 'SUCCESS', at: now, error: null, recordCount: saved.inserted + saved.updated, sourceNames: [DEMO_SOURCE] });

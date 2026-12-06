@@ -89,8 +89,9 @@ app, device, platform record id, dedupe key, metadata, synced at). New enum valu
 `WEARABLE_DEMO_MODE=true` (backend env) turns on **synthetic, deterministic** demo data:
 90 days of heart rate time series, resting HR, HRV, SpO2, steps, distance, walking/exercise time,
 calories, floors, workouts, sleep sessions with stage breakdowns, respiratory rate, occasional
-blood pressure, weekly weight/BMI/VO2 max. Blood glucose, body temperature and water are
-deliberately left out to demonstrate "Not available from connected device". Every screen shows
+blood pressure, glucose, temperature, water, weekly weight/BMI/VO2 max. It is stored in the
+database the first time an elder's health data is read and topped up hourly; disconnecting the demo
+watch stops that. Every screen shows
 **"DEMO DATA – NOT REAL HEALTH READINGS"**, and voice answers start with "This is demo data".
 
 Separation guarantees:

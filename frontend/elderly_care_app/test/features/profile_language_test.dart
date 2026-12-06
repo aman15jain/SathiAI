@@ -87,13 +87,13 @@ void main() {
     harness.voice.resultToReturn = const VoiceProcessResult(type: 'information', response: 'आपने आज 1 में से 1 दवा ली है।', language: 'hi');
     await tester.tap(find.text('बात करें'));
     await tester.pumpAndSettle();
-    expect(find.text('आवाज़ सहायक'), findsOneWidget);
+    expect(find.text('बोलने के लिए वेव दबाएँ'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.mic));
     await tester.pumpAndSettle();
     expect(harness.voiceInput.lastLocaleId, 'hi_IN');
     expect(harness.voice.lastLanguage, 'hi');
     expect(harness.voiceOutput.lastLanguageCode, 'hi-IN');
-    expect(find.text('आपने कहा'), findsOneWidget);
+    expect(find.text('क्या मैंने दवा ली'), findsOneWidget);
   });
 
   testWidgets('a Hindi account opens straight into Hindi, including the SOS screen', (tester) async {

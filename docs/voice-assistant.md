@@ -8,13 +8,15 @@ unchanged.
 ## How a turn works
 
 ```
-Flutter (push-to-talk, on-device STT)
+Flutter (push-to-talk or typing)
+  -> POST /api/voice/transcribe (Sarvam saaras:v4 via Node and Python), or the phone's own STT
   -> POST /api/voice/command { transcript, language?, sessionId? }
      Node: parseUtterance -> red-flag symptom check -> pending confirmation / slot answer
            -> routeCommand (deterministic) -> handler (checks role + ACCEPTED family link)
            -> optional Python AI for GENERAL_QUESTION / medicine information only
   <- { response, action, expectsReply, awaiting, options, refresh, sessionId, ... }
-Flutter speaks the reply (TTS) and runs only allow-listed actions.
+Flutter speaks the reply (POST /api/voice/speak, Sarvam bulbul:v4-flash, or the phone's own
+voice) and runs only allow-listed actions.
 ```
 
 - **The LLM never executes anything.** It is only asked general and medicine-information
@@ -46,6 +48,24 @@ Flutter speaks the reply (TTS) and runs only allow-listed actions.
 | Conversation | "Stop", "Repeat that", "Cancel", "Yes", "No", "The second one" |
 | Caregivers | "Summary for Rose", "Did Rose miss any doses?", "Any safety alerts?", "Open Rose's health dashboard", "Rose's adherence this week" |
 | Emergency | "Help, I fell" → opens the SOS confirmation screen only |
+
+## Sarvam AI and Gemini
+
+One screen and one endpoint, whichever provider answers. Keys live only in `agentic-ai/.env`.
+
+- **Speech:** the app asks `GET /api/voice/speech-status`. If Sarvam is configured it sends a short
+  in-memory clip (16 kHz WAV, 25 s at most, never sent if only silence was heard) and plays back
+  MP3. If Sarvam is off, or for a minute after a failure, the phone's own engines are used. Audio
+  passes through Node and Python to Sarvam AI and is not stored or logged by Sathi.
+- **Chat:** `CHAT_PROVIDER=auto` uses Sarvam (`sarvam-105b-conversations`) when its key is set and
+  Gemini otherwise; `sarvam` or `gemini` chooses the first one to try. With
+  `CHAT_FALLBACK_ENABLED=true` the other answers if the first fails or times out.
+- **Medicine questions** always go through the existing RAG retrieval and deterministic checks,
+  with either provider. Embeddings are untouched, so nothing is re-embedded.
+- **Free conversation** is checked too: an answer containing a medicine name, a dose, an unsafe
+  claim or a claim to have done something ("I have called...") is discarded.
+- **Follow-ups:** only earlier free-conversation turns are sent to the model as history, never app
+  data or medicine answers.
 
 ## Safety rules (enforced in Node, covered by tests)
 
@@ -92,12 +112,15 @@ base. The wake word "Sathi"/"साथी" at the start of an utterance is ignor
 
 `lib/features/voice/presentation/voice_screen.dart`:
 
+- Greeting, four quick actions (medicine, health, bookings, more services), an English/Hindi
+  switch that saves the account language, and a text box that is always visible.
 - Big animated mic: idle / listening (live waveform from the mic level) / thinking / speaking
   states, with a live-region status label for screen readers.
-- Conversation cards, a partial transcript while listening, and on-screen Yes/No buttons and
+- Chat bubbles (kept in memory until Start over or sign-out), a partial transcript when the
+  phone's own recogniser is used, and on-screen Yes/No buttons and
   option chips for confirmations and choices.
-- Stop, Repeat, Type instead (typed input), Start over; tapping the mic while it speaks
-  interrupts it and listens.
+- Stop, Repeat, Start over. Tapping the mic while it listens sends what was said; tapping it
+  while it thinks or speaks interrupts it and listens.
 - After a question the mic reopens automatically **at most twice in a row**; otherwise it only
   listens when tapped.
 - Clear messages for a denied microphone permission, no speech recognition, or no network.
@@ -140,3 +163,6 @@ in as the elder and tap **Talk**.
 - `frontend/elderly_care_app/test/voice_assistant_test.dart` and `voice_flow_test.dart`: the
   screen, confirmations, capped auto-listen, permission denial, typed input, Hindi TTS,
   navigation and call actions, and the route allow-list.
+- `agentic-ai/tests/test_sarvam.py`, `backend/tests/unifiedAssistant.routes.test.ts` and
+  `frontend/elderly_care_app/test/cloud_speech_test.dart`: speech, provider fallback, RAG
+  enforcement and the new commands. Sarvam is faked; no test calls the real API.

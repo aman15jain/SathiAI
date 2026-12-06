@@ -28,6 +28,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-flash-lite-latest}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      CHAT_PROVIDER: ${CHAT_PROVIDER:-auto}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-001}

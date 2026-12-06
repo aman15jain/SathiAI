@@ -177,7 +177,12 @@ describe('POST /api/voice/command — elder', () => {
     expect([...which.options].sort()).toEqual(['Amlodipine', 'Metformin']);
     const answer = await talk('Metformin');
     expect(answer.type).toBe('information');
-    expect(aiOrchestrator.lastGeneralQuery).toBe('What is Metformin used for?');
+    // The medicine RAG pipeline, never free conversation.
+    expect(aiOrchestrator.lastQuery).toBe('What is Metformin used for?');
+    expect(aiOrchestrator.lastGeneralQuery).toBeNull();
+
+    await talk('What about its side effects?');
+    expect(aiOrchestrator.lastQuery).toBe('What are the side effects of Metformin?');
   });
 
   it('navigates, goes back and starts games', async () => {

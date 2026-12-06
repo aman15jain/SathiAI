@@ -6,6 +6,8 @@ import type { KnowledgeInteractionMention, KnowledgeMedicineRef, KnowledgeSideEf
 export interface AiAnswer {
   type: 'information' | 'action';
   response: string;
+  /** The same answer without the written source reference, for reading aloud. */
+  spoken?: string | null;
   language: string;
   sources: string[];
   action: null;
@@ -15,6 +17,18 @@ export interface AiAnswer {
   confidence?: 'high' | 'medium' | 'low' | null;
   /** Phase 13: explicit disagreements between sources. */
   conflicts?: string[];
+}
+
+/** One earlier turn of free conversation. Never app data such as doses or readings. */
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AskOptions {
+  history?: ChatTurn[];
+  /** False for a caregiver: reference information only, no elder record is read. */
+  usePatientContext?: boolean;
 }
 
 /** What Node tells the AI service about a medicine. Names only — no personal data. */
@@ -67,8 +81,9 @@ export interface MedicineInformation {
 export interface AiOrchestratorClient {
   askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer>;
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer>;
-  /** Live, general-knowledge answer (no personal data). Used by the voice fallback. */
-  askGeneralQuestion(elderId: string, query: string, language: string): Promise<AiAnswer>;
+  /** Natural conversation (no personal data). A medicine question sent here is still answered by the
+   * medicine RAG pipeline: the AI service enforces that. Used by the assistant's fallback. */
+  askGeneralQuestion(elderId: string, query: string, language: string, options?: AskOptions): Promise<AiAnswer>;
   /** Phase 13: structured, cited knowledge-base information for one medicine. */
   getMedicineInformation(elderId: string, medicine: MedicineDescriptor, language: string): Promise<MedicineInformation>;
   /** Phase 13: where reported symptoms appear in knowledge-base side-effect text (no LLM). */

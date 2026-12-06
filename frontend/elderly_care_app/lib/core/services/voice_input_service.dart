@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'cloud_voice_input_service.dart';
+import 'speech_api.dart';
+
 /// Why listening produced no words, so the screen can say something useful.
 enum VoiceListenError {
   /// The microphone permission was refused (or speech recognition is disabled).
@@ -30,9 +33,8 @@ class VoiceHeard {
   final VoiceListenError? error;
 }
 
-/// On-device speech-to-text for the voice assistant. Only the resulting transcript ever
-/// leaves the device (sent to the backend to be matched deterministically): audio is never
-/// recorded or uploaded, and the microphone is only open while the user has asked to talk
+/// Speech-to-text with the phone's own recogniser, used when the server has no speech service
+/// (see CloudVoiceInputService). The microphone is only open while the user has asked to talk
 /// (push-to-talk) — there is no background listening. See docs/voice-assistant.md.
 class VoiceInputService {
   VoiceInputService() : _speech = SpeechToText();
@@ -110,6 +112,13 @@ class VoiceInputService {
     return VoiceListenError.failed;
   }
 
+  /// The user tapped again to say they are done: use what was heard so far.
+  Future<void> finish() async {
+    try {
+      await _speech.stop();
+    } catch (_) {}
+  }
+
   /// Stops listening straight away (the user tapped stop or left the screen).
   Future<void> cancel() async {
     try {
@@ -118,4 +127,4 @@ class VoiceInputService {
   }
 }
 
-final voiceInputServiceProvider = Provider<VoiceInputService>((ref) => VoiceInputService());
+final voiceInputServiceProvider = Provider<VoiceInputService>((ref) => CloudVoiceInputService(ref.watch(speechApiProvider)));

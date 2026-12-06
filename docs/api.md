@@ -260,6 +260,12 @@ Phase 8's real agent can later sit behind it without any Flutter-side change.
   `NAVIGATE {screen, params}`, `GO_BACK`, `TRIGGER_SOS`, `CALL_CONTACT`, `START_CALL {userId, name,
   media}`, `ANSWER_CALL`, `REJECT_CALL`, `END_CALL`, `STOP_SPEAKING`, `PROFILE_UPDATED`. See
   [voice-assistant.md](voice-assistant.md).
+  Replies include `speech`: the text to read aloud when it differs from `response`, else null.
+- **GET /api/voice/speech-status** — ELDER or CAREGIVER. `{ speechToText, textToSpeech }`.
+- **POST /api/voice/transcribe** `?language=en|hi` — ELDER or CAREGIVER. Raw audio body, 2 MB at
+  most. Returns `{ transcript, language }`. Audio is not stored.
+- **POST /api/voice/speak** — ELDER or CAREGIVER. `{ text, language }` (2400 characters at most).
+  Returns MP3 audio. Transcribe and speak share a limit of 40 requests a minute per user.
 
 ## Family communication (`/api/communication`, ELDER or CAREGIVER, ACCEPTED links only)
 

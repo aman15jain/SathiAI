@@ -132,7 +132,7 @@ void main() {
     expect(find.text('Emergency'), findsOneWidget);
     await tester.tap(find.text('Talk to Sathi'));
     await tester.pumpAndSettle();
-    expect(find.text('Voice Assistant'), findsOneWidget);
+    expect(find.text('Tap the wave to speak'), findsOneWidget);
   });
 
   testWidgets('an elder can add, then remove, a profile photo', (tester) async {

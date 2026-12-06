@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import agents, health
+from app.api import agents, health, speech
 from app.api.deps import get_medicine_knowledge_retriever
 from app.config import get_settings
 from app.rag.warmup import warm_up_knowledge_base
@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
     # the shared internal API key (see docs/ai-architecture.md).
     app.include_router(health.router)
     app.include_router(agents.router)
+    app.include_router(speech.router)
     return app
 
 

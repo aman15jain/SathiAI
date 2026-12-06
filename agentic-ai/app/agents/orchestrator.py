@@ -1,5 +1,6 @@
 from app.agents.caregiver_insight_agent import CaregiverInsightAgent
 from app.agents.general_question_agent import GeneralQuestionAgent
+from app.agents.language_cues import mentions_medicine
 from app.agents.medicine_agent import MedicineAgent
 from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_label_interactions, find_side_effect_mentions
 from langchain_core.language_models import BaseChatModel
@@ -27,15 +28,22 @@ class Orchestrator:
     ):
         self._retriever = retriever
         self._medicine_agent = MedicineAgent(MedicineContextTool(node_client), llm, retriever, MedicationSafetyContextTool(node_client))
-        self._general_question_agent = GeneralQuestionAgent(chat_model)
+        self._general_question_agent = GeneralQuestionAgent(chat_model, retriever.catalog)
         self._caregiver_insight_agent = CaregiverInsightAgent(CaregiverInsightContextTool(node_client), llm)
 
     async def handle(self, request: AgentRequest) -> AgentResponse:
         if request.mode == "medicine_query":
             query = request.query or ""
+            if not request.use_patient_context:
+                return await self._medicine_agent.answer_information(request.elder_id, query, request.language, use_patient_context=False)
             return await self._medicine_agent.answer(request.elder_id, query, request.language)
         if request.mode == "general_question":
-            return await self._general_question_agent.answer(request.query or "", request.language)
+            query = request.query or ""
+            # Medicine questions always go through retrieval, validation and the elder's own context,
+            # never to free conversation, whichever provider is answering.
+            if mentions_medicine(query) or self._retriever.catalog.identify(query).found:
+                return await self._medicine_agent.answer_information(request.elder_id, query, request.language, request.use_patient_context)
+            return await self._general_question_agent.answer(query, request.language, request.history)
         if request.mode == "medicine_information":
             # Deterministic catalog lookup — no vector search, no model call.
             if request.medicine is None:

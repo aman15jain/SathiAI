@@ -112,3 +112,12 @@ ingestion: `app/ingestion`. See [medication-safety.md](medication-safety.md).
 
 6. Never answer dosage from an unverified source; never approve a dose or declare a medicine safe.
 7. Escalate emergencies before any retrieval or model call.
+
+## Sarvam AI alongside Gemini
+
+`app/llm/chat_models.py` builds the chat model used by both the medicine RAG chain and free
+conversation: Sarvam, Gemini, or one with the other as fallback (`CHAT_PROVIDER`,
+`CHAT_FALLBACK_ENABLED`, `CHAT_TIMEOUT_SECONDS`). Retrieval, embeddings, patient-context checks and
+answer validation sit outside the model, so they are the same for both. `app/sarvam/client.py` also
+serves speech through `/speech/*`, which needs the internal key. See
+[voice-assistant.md](voice-assistant.md).

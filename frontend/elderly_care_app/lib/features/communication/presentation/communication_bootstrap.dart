@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/router/router_state.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../notifications/data/push_service.dart';
 import '../application/call_controller.dart';
@@ -61,7 +62,7 @@ class _CommunicationBootstrapState
     }
     if (m.senderId == auth.user.id) return;
     final router = ref.read(appRouterProvider);
-    final here = router.routerDelegate.currentConfiguration.uri.path;
+    final here = currentPathOf(router);
     // The Messages screen and that conversation show it already; never cover a call.
     if (here.startsWith('/connect')) return;
     var contacts = ref.read(chatContactsProvider).value;
@@ -128,7 +129,7 @@ class _CommunicationBootstrapState
           !(prev?.inCall ?? false);
       if (!opened) return;
       final router = ref.read(appRouterProvider);
-      final here = router.routerDelegate.currentConfiguration.uri.path;
+      final here = currentPathOf(router);
       if (here != '/connect/call') router.push('/connect/call');
     });
     return widget.child;

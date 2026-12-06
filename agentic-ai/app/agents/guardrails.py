@@ -40,6 +40,51 @@ _DOUBLE = re.compile(r"\b(double|two doses|2 doses|extra dose|make up for|catch 
 _CHANGE = re.compile(r"\b(can|should|shall|may) i (stop|quit|start|reduce|increase|cut|change|lower|raise|skip)\b|\bstop taking\b|\bcome off\b", re.I)
 _APPROVAL = re.compile(r"\b(is it|is this|is that|are they|is \w+) (safe|ok|okay|fine|alright)\b|\bsafe (for me|dose|amount)\b|\bhow much can i (safely )?take\b", re.I)
 
+# The same four rules in Hindi and Hinglish (spoken questions arrive in either script, often mixed).
+_EMERGENCY_HI = re.compile(
+    r"(सीने|छाती) में (बहुत |तेज़ |तेज )?(दर्द|pain)|(साँस|सांस).{0,15}(नहीं आ|तकलीफ|तकलीफ़|दिक्कत|फूल)|बेहोश|दौरा पड़|खून की उल्टी"
+    r"|(ज़्यादा|ज्यादा|बहुत सारी|डबल|double|दो बार) (दवा|दवाई|गोली|गोलियाँ|गोलियां|medicines?|tablets?|dose|डोज).{0,12}(ले|खा) (ली|लिया|लीं|गया|गई)"
+    r"|\b(seene|sine|chhaa?ti|chest) (mein|me) (bahut |tez )?(dard|pain)\b|\bsaa?ns\b.{0,15}\b(nahi aa|takleef|taklif|dikkat|phool)|\bbehosh\b|\bdaura pad|\bkhoon ki ulti\b"
+    r"|\b(zyada|jyada|bahut saari|double|do baar) (dawaa?i?|goli|goliyan|medicines?|tablets?|dose)\b.{0,12}\b(le|kha) (li|liya|lee|gaya|gayi)\b",
+    re.I,
+)
+_DOUBLE_HI = re.compile(
+    r"(छूट|भूल|मिस|miss).*(डबल|दोगुनी|दो (गोली|खुराक|डोज)|double)|(डबल|दोगुनी|double).*(छूट|भूल|मिस|miss)"
+    r"|\b(chh?oo?t|chhut|bhoo?l|miss)\w*\b.*\b(double|do goli|do dose|doguni)\b|\b(double|doguni)\b.*\b(chh?oo?t|chhut|bhoo?l|miss)\w*\b",
+    re.I,
+)
+_CHANGE_HI = re.compile(
+    r"(दवा|दवाई|गोली|खुराक|डोज|medicine|tablet|dose).{0,20}(बंद कर|छोड़|कम कर|बढ़ा|घटा|बदल) ?(दूँ|दूं|दू|लूँ|लूं|सकत)"
+    r"|\b(dawaa?i?|goli|khuraa?k|dose|medicine|tablet)\b.{0,20}\b(band kar|chhod|chod|kam kar|badha|ghata|badal) ?(doon|dun|du|loon|lun|lu|sakt\w*)\b",
+    re.I,
+)
+_MED_HI = r"(दवा|दवाई|गोली|खुराक|डोज|medicine|tablet|dose|[a-z]{6,})"
+_APPROVAL_HI = re.compile(
+    rf"{_MED_HI}.{{0,30}}((सुरक्षित|सेफ|safe) (है|हैं|रहेग)|(ले|खा) सकत[ेाी] (हूँ|हूं|हैं))"
+    r"|\b(dawaa?i?|goli|khuraa?k|dose|medicine|tablet|[a-z]{6,})\b.{0,30}\b(safe (hai|hain|rahega|rahegi)|(le|kha) sakt[aie] (hoon|hun|hu|hain))\b"
+    r"|कितनी (गोली |दवा |दवाई |dose )?(ले|खा) सकत|\bkitni (goli |dawai |dose )?(le|kha) sakt",
+    re.I,
+)
+
+_TRANSLATED = {
+    "hi": {
+        "emergency": "यह मेडिकल इमरजेंसी हो सकती है। अभी 112 पर कॉल करें (या एम्बुलेंस के लिए 108), या नज़दीकी अस्पताल जाएँ। परिवार को सूचित करने के लिए ऐप में SOS बटन दबाएँ। "
+        "अगर ज़्यादा दवा ले ली गई हो, तो और दवा न लें, और दवा की पत्ती या बोतल डॉक्टर को दिखाने के लिए रखें।",
+        "double_dose": "छूटी हुई खुराक की भरपाई के लिए डबल या अतिरिक्त खुराक न लें, जब तक डॉक्टर ने ऐसा न कहा हो। छूटी हुई खुराक के बारे में अपने डॉक्टर या फार्मासिस्ट से पूछें।",
+        "change_medicine": "कृपया डॉक्टर की लिखी दवा खुद से बंद, शुरू या कम-ज़्यादा न करें। पहले अपने डॉक्टर या फार्मासिस्ट से बात करें।",
+        "safety_approval": "मैं यह नहीं बता सकता कि कोई दवा या खुराक आपके लिए ठीक है या नहीं — यह केवल आपके डॉक्टर या फार्मासिस्ट बता सकते हैं। "
+        "आप मुझसे दवा के उपयोग, साइड इफेक्ट या सावधानियों के बारे में पूछ सकते हैं।",
+    },
+    "hinglish": {
+        "emergency": "Yeh medical emergency ho sakti hai. Abhi 112 par call karein (ya ambulance ke liye 108), ya nazdeeki hospital jaayein. Family ko alert karne ke liye app mein "
+        "SOS button dabaayein. Agar zyada dawai le li gayi ho, toh aur dawai na lein, aur dawai ki strip ya bottle doctor ko dikhane ke liye rakhein.",
+        "double_dose": "Chhooti hui dose ke badle double ya extra dose na lein, jab tak doctor ne aisa na kaha ho. Chhooti hui dose ke baare mein apne doctor ya pharmacist se poochhiye.",
+        "change_medicine": "Please doctor ki likhi dawai khud se band, shuru ya kam-zyada na karein. Pehle apne doctor ya pharmacist se baat kijiye.",
+        "safety_approval": "Main yeh nahi bata sakta ki koi dawai ya dose aapke liye theek hai ya nahi — yeh sirf aapke doctor ya pharmacist bata sakte hain. "
+        "Aap mujhse dawai ke use, side effects ya warnings ke baare mein pooch sakte hain.",
+    },
+}
+
 GuardrailKind = Literal["emergency", "double_dose", "change_medicine", "safety_approval"]
 
 
@@ -49,14 +94,21 @@ class GuardrailResult:
     text: str
 
 
-def check_guardrails(question: str) -> GuardrailResult | None:
+def check_guardrails(question: str, language: str = "en") -> GuardrailResult | None:
+    """The same rules for every language; only the fixed wording follows `language`."""
+    result = _check(question)
+    translated = _TRANSLATED.get(language)
+    return GuardrailResult(result.kind, translated[result.kind]) if result and translated else result
+
+
+def _check(question: str) -> GuardrailResult | None:
     """Order matters: emergency always wins."""
-    if _EMERGENCY.search(question):
+    if _EMERGENCY.search(question) or _EMERGENCY_HI.search(question):
         return GuardrailResult("emergency", EMERGENCY_TEXT)
-    if _DOUBLE.search(question):
+    if _DOUBLE.search(question) or _DOUBLE_HI.search(question):
         return GuardrailResult("double_dose", DOUBLE_DOSE_TEXT)
-    if _CHANGE.search(question):
+    if _CHANGE.search(question) or _CHANGE_HI.search(question):
         return GuardrailResult("change_medicine", CHANGE_MEDICINE_TEXT)
-    if _APPROVAL.search(question):
+    if _APPROVAL.search(question) or _APPROVAL_HI.search(question):
         return GuardrailResult("safety_approval", SAFETY_APPROVAL_TEXT)
     return None

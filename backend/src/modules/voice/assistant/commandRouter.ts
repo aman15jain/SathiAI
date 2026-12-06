@@ -18,6 +18,7 @@ export type CommandCategory =
   | 'ACTIVITY_QUERY'
   | 'GAME_CONTROL'
   | 'CAREGIVER_QUERY'
+  | 'BOOKING_QUERY'
   | 'NAVIGATION'
   | 'EMERGENCY_SOS'
   | 'CALL_CONTACT'
@@ -30,6 +31,8 @@ export type CommandCategory =
 
 export type SpeechStyle = 'en' | 'hi' | 'hinglish';
 export type WearableMetric = 'STEPS' | 'SLEEP' | 'HEART_RATE';
+/** Readings kept in the Health Tracker. */
+export type VitalKind = 'BLOOD_PRESSURE' | 'BLOOD_GLUCOSE' | 'BODY_TEMPERATURE' | 'BLOOD_OXYGEN';
 export type DayRef = 'TODAY' | 'YESTERDAY' | 'WEEK';
 export type GameKey = 'MEMORY_MATCH' | 'PATTERN_RECOGNITION' | 'ATTENTION_EXERCISE' | 'SEQUENCE_RECALL';
 
@@ -43,6 +46,7 @@ export interface Command {
   body?: string;
   screen?: string;
   metric?: WearableMetric;
+  vital?: VitalKind;
   day?: DayRef;
   /** The user asked to see something (open the screen) as well as hear it. */
   show?: boolean;
@@ -66,14 +70,28 @@ const DEVANAGARI = /[ऀ-ॿ]/u;
 const HINGLISH_MARKERS =
   /\b(meri|mera|mere|mujhe|muje|mujhko|batao|bataiye|bata do|bataye|kholo|khol do|kholiye|dikhao|dikha do|dikhaiye|kitne|kitni|kitna|kaunsi|kaun si|kaunse|kya|kyaa|haan|haa|nahi|nahin|chale|chala|chali|hui|hua|neend|nind|dawai|dawaiyan|dawaiyon|dawa|davai|dawaai|kaam|wapas|chalo|shuru|dobara|kal|aaj|abhi|bhejo|bhej|karo|kijiye|lagao|madad|bachao|raha|rahi|chahiye|kaise|khelo|aur|ki|ke|ko|hai|hain|mein|maine|mene|uthao|kaat|kato|band|sab|unki|unka|kiski|kisne|dhadkan|sehat|lijiye|batayiye)\b/;
 
+/** Speech recognition writes Hindi with English words in Latin script ("बेटी को call करो"). The
+ * call rules are whole-sentence patterns, so those words are matched in Devanagari. */
+const MIXED_SCRIPT: [RegExp, string][] = [
+  [/\bvideo ?call\b/g, 'वीडियो कॉल'],
+  [/\bcall\b/g, 'कॉल'],
+  [/\bphone\b/g, 'फोन'],
+];
+
+function unifyScript(text: string): string {
+  return DEVANAGARI.test(text) ? MIXED_SCRIPT.reduce((t, [re, hi]) => t.replace(re, hi), text) : text;
+}
+
 export function parseUtterance(transcript: string): Utterance {
   const raw = transcript.normalize('NFC').trim().replace(/\s+/g, ' ').replace(WAKE_WORD, '').trim();
-  const text = raw
-    .toLowerCase()
-    .replace(/[’`]/g, "'")
-    .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = unifyScript(
+    raw
+      .toLowerCase()
+      .replace(/[’`]/g, "'")
+      .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
   const latinWords = text.split(' ').filter((w) => /^[a-z']+$/.test(w));
   const markerHits = latinWords.filter((w) => HINGLISH_MARKERS.test(w)).length;
   // Two marker words, or one in a short utterance ("haan", "aur kal?"), means Hinglish.
@@ -139,8 +157,8 @@ export function cleanTarget(target: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ')
     .replace(/\b(my|the|to|please|now|right now|in the app|on the app|on phone|from the app|abhi|jaldi|zara|plz)\b/g, ' ')
-    .replace(/\b(mere|meri|mera|apne|apni|apna)\b/g, ' ')
-    .replace(/(^|\s)(मेरे|मेरी|मेरा|अपने|अपनी|अपना|को|से|अभी)(?=\s|$)/gu, ' ')
+    .replace(/\b(mujhe|muje|mujhko|mere|meri|mera|apne|apni|apna)\b/g, ' ')
+    .replace(/(^|\s)(मुझे|मेरे|मेरी|मेरा|अपने|अपनी|अपना|को|से|अभी)(?=\s|$)/gu, ' ')
     .replace(/\b(ko|se|ji)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -162,6 +180,8 @@ const SCREEN_PATTERNS: [string, RegExp][] = [
   ['care_team', /\b(care team|care providers?|find care|my nurse|nurse)\b|केयर टीम|नर्स/],
   ['communication', /\b(calls?|call history|recent calls|missed calls?|family calls?|family connect|video calls?)\b|कॉल हिस्ट्री|मिस्ड कॉल/],
   ['chat', /\b(chat|family chat|messages|my messages|inbox)\b|चैट|मैसेज|संदेश/],
+  ['find_caregivers', /\b(find (a )?caregivers?|find (a )?nurse|caregiver listings?)\b|केयरगिवर (ढूंढ|ढूँढ|खोज)/],
+  ['health_tracker', /\b(health ?tracker|health logs?|health records?)\b|हेल्थ ट्रैकर/],
   ['wearables', /\b(health dashboard|health data|health screen|wearables?|smart ?watch|fitness|watch data|health)\b|हेल्थ|सेहत|स्वास्थ्य|स्मार्टवॉच/],
   ['activity', /\b(activity|activities)\b|गतिविधि|एक्टिविटी/],
   ['games', /\b(games?|khel)\b|गेम|खेल/],
@@ -203,6 +223,22 @@ function metricIn(text: string): WearableMetric | undefined {
   if (/\b(steps?|step count|walk|walked|walking|kadam|walk kiya|kitna chala|kitna chali|kitne chale|chale)\b|कदम|स्टेप|पैदल/.test(text)) return 'STEPS';
   return undefined;
 }
+
+function vitalIn(text: string): VitalKind | undefined {
+  const mine = /\b(my|mera|meri|mere|last|latest|reading|readings)\b|मेरा|मेरी|मेरे/.test(text);
+  const asked = mine || /\b(kitna|kitni|batao|bataiye)\b|कितना|कितनी|बताओ|बताइए/.test(text);
+  // About a medicine, or asking what to do about a reading: not a request to read it out.
+  if (!asked || /\b(medicines?|medication|tablets?|dawaa?i?|goli|high|low|control|reduce|lower|why|kyu?o?n|zyada|jyada|kam|badh\w*)\b|दवा|गोली|ज़्यादा|ज्यादा|क्यों|बढ़|कम/.test(text)) return undefined;
+  if (/\b(blood pressure|bp)\b|ब्लड प्रेशर|बीपी/.test(text)) return 'BLOOD_PRESSURE';
+  if (/\b(blood sugar|sugar level|sugar|blood glucose)\b|शुगर/.test(text)) return 'BLOOD_GLUCOSE';
+  if (/\b(oxygen|spo2)\b|ऑक्सीजन/.test(text)) return 'BLOOD_OXYGEN';
+  if (/\btemperature\b|तापमान/.test(text) && (mine || /\bbody\b|शरीर/.test(text))) return 'BODY_TEMPERATURE';
+  return undefined;
+}
+
+/** "my mother's health", "meri mother ki report", "मेरी माँ की health" — someone else's data. */
+const RELATIVE_DATA =
+  /\b(mother|mom|mummy|maa|mata|mataji|father|dad|papa|pitaji|pita|wife|husband|brother|sister|son|daughter|beti|beta|bhai|behen|patni|pati|dadi|dada|nani|nana)(?:'s| ka| ki| ke)? (?:\w+ )?(health|medicines?|medication|dawaa?i?|report|steps|sleep|bp|sugar)\b|(माँ|मां|मम्मी|माता|पिता|पापा|पत्नी|पति|भाई|बहन|बेटी|बेटे|बेटा|दादी|दादा|नानी|नाना|mother|father|wife|husband) (?:का|की|के) (?:\S+ )?(health|medicines?|report|हेल्थ|सेहत|दवा|दवाई|दवाइयाँ|रिपोर्ट)/u;
 
 // JS \b only knows ASCII word characters, so Devanagari words need an explicit boundary.
 const QUESTION_START = /^(?:(?:what|whats|what's|why|how|when|who|which|is|are|can|could|should|does|do|kya|kyun|kyon|kaise|kab|kaun)\b|(?:क्या|क्यों|कैसे|कब|कौन)(?=\s|$))/;
@@ -263,11 +299,11 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
   }
 
   // 7. Calls.
-  const video = text.match(/\bvideo ?call (?:to )?(.+)$|^(.+?) (?:ko )?video ?call(?: karo| lagao| kar do| kijiye| karna)?$|^(.+?) को वीडियो ?कॉल(?: करो| लगाओ| कर दो)?$|वीडियो ?कॉल (.+)$/);
+  const video = text.match(/\bvideo ?call (?:to )?(.+)$|^(.+?) (?:ko )?video ?call(?: karo| lagao| kar do| kijiye| karna| karna hai| karni hai| karo na)?$|^(.+?) को वीडियो ?कॉल(?: करो| लगाओ| कर दो| कीजिए| करना है| करनी है)?$|वीडियो ?कॉल (.+)$/);
   if (video) return { category: 'CALL_CONTACT', name: 'CALL', media: 'VIDEO', target: (video[1] ?? video[2] ?? video[3] ?? video[4] ?? '').trim() };
   const phone = /\b(phone|dial|mobile|number)\b|फोन नंबर/.test(text) && !/\bapp\b/.test(text);
   const call = text.match(
-    /^(?:please )?(?:call|phone|ring|dial)(?: up)? (?:to )?(.+)$|^(.+?) ko (?:call|phone|fon|fone)(?: karo| lagao| kar do| kijiye| milao| karna)?$|^(.+?) को (?:कॉल|फोन|फ़ोन)(?: करो| लगाओ| कर दो| मिलाओ)?$/,
+    /^(?:please )?(?:(?:i want to|i need to|i would like to|i'd like to|can you|could you|will you) )?(?:please )?(?:call|phone|ring|dial)(?: up)? (?:to )?(.+)$|^(.+?) ko (?:call|phone|fon|fone)(?: karo| lagao| kar do| kijiye| milao| karna| karna hai| karni hai| karna chahta hoon| karna chahti hoon| karo na)?$|^(.+?) को (?:कॉल|फोन|फ़ोन)(?: करो| लगाओ| कर दो| मिलाओ| कीजिए| करना है| करनी है| करना चाहता हूँ| करना चाहती हूँ)?$/,
   );
   if (call) return { category: 'CALL_CONTACT', name: phone ? 'PHONE' : 'CALL', media: 'AUDIO', target: (call[1] ?? call[2] ?? call[3] ?? '').trim() };
 
@@ -280,13 +316,24 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
     return { category: 'MEDICINE_QUERY', name: 'REFUSE_CHANGE' };
   }
 
+  // 8b. Caregiver visits booked through Find Caregivers. Booking, changing and cancelling are done
+  // by the person on the screen; the assistant reads the bookings and opens it.
+  if (
+    /\b(book|hire|find|search|need|want)\b.*\b(caregivers?|care ?takers?|nurses?|attendants?)\b(?!.*\b(call|message|dashboard)\b)|\b(caregiver|nurse|attendant|care ?taker)\b.*\b(book|dhoondo|dhundo|dhoondna|chahiye)\b|(केयरगिवर|नर्स|caregiver|nurse|attendant).*(बुक|book|ढूंढ|ढूँढ|चाहिए)|\bbook (an? )?(appointment|visit)\b/.test(text)
+  ) {
+    return { category: 'BOOKING_QUERY', name: 'FIND' };
+  }
+  if (/\b(bookings?|appointments?|upcoming visits?|my visits?)\b|बुकिंग|अपॉइंटमेंट|\b(nurse|caregiver|attendant)\b.*\b(come|coming|aayeg[ai]|aaegi|aayenge)\b|(नर्स|केयरगिवर|nurse|caregiver).*(कब|आएग)/.test(text)) {
+    return { category: 'BOOKING_QUERY', name: /\b(cancel|reschedule|change|postpone|badal\w*)\b|रद्द|कैंसल|बदल/.test(text) ? 'CHANGE' : 'LIST' };
+  }
+
   // 9. Symptom reports.
   const isQuestion = QUESTION_START.test(text);
   if (
     !isQuestion &&
     (/\b(i('m| am)? (having|getting|got) (a |some )?side effects?|i think (i have|i'm having) (a )?side effects?|i (feel|am feeling|'m feeling|felt) (sick|dizzy|unwell|weak|nauseous|drowsy|tired|giddy)|i (have|got|'ve got) (a |an )?(rash|headache|stomach ?ache|stomach pain|upset stomach|diarrh(o)?ea|loose motions?|itching|cough|body ache)|(feeling|felt) (dizzy|sick|nauseous|unwell) after)\b/.test(text) ||
       /\b(chakkar|ulti|ultee|khujli|sar ?dard|sir ?dard|pet ?dard|ji machla|ji mitla|kamzori|ghabrahat)\b/.test(text) ||
-      (/\b(dizzy|dizziness|nausea|nauseous|vomit\w*|rash|itch\w*|headache|stomach ?ache|drows\w*|weakness|giddiness)\b/.test(text) && /\b(ho raha|ho rahi|ho rahe|lag raha|lag rahi|hai|after|baad|since)\b/.test(text)) ||
+      (/\b(dizzy|dizziness|nausea|nauseous|vomit\w*|rash|itch\w*|headache|stomach ?ache|drows\w*|weakness|giddiness)\b/.test(text) && /\b(ho raha|ho rahi|ho rahe|lag raha|lag rahi|hai|after|baad|since)\b|हो रह|लग रह|के बाद|है/.test(text)) ||
       /चक्कर|उल्टी|जी मिचला|दस्त|खुजली|सिर दर्द|पेट दर्द|कमजोरी|कमज़ोरी|घबराहट/.test(text))
   ) {
     return { category: 'SIDE_EFFECT_REPORT' };
@@ -302,18 +349,22 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
       /\bmark\b.*\b(as )?taken\b/.test(text) ||
       /\b(maine|mene|main ne|maine abhi)\b.*\b(dawai|dawa|davai|dawaai|medicine|goli|tablet|dose)\b.*\b(le li|le liya|kha li|kha liya|li|liya|khayi|khai|le li hai|kha li hai)\b/.test(text) ||
       /^(dawai|dawa|medicine|goli|tablet) (le li|kha li|le liya|kha liya)\b/.test(text) ||
-      /(मैंने|मेने|मैने).*(दवा|दवाई|गोली|मेडिसिन|टैबलेट).*(ले ली|ले लिया|खा ली|खा लिया)|^(दवा|दवाई|गोली) (ले ली|खा ली)/.test(text)
+      /(मैंने|मेने|मैने).*(दवा|दवाई|गोली|मेडिसिन|टैबलेट|medicine|tablet|dose).*(ले ली|ले लिया|खा ली|खा लिया)|^(दवा|दवाई|गोली) (ले ली|खा ली)/.test(text)
     ) {
       return { category: 'DOSE_ACTION', name: 'TAKEN', target: text };
     }
   }
 
-  // 11. Caregiver questions about their linked elders.
+  // 11. Caregiver questions about their linked elders. An elder asking for a relative's data must
+  // not be shown their own instead; the service answers that it isn't available.
+  if (role === 'ELDER' && RELATIVE_DATA.test(text)) return { category: 'CAREGIVER_QUERY', name: 'OPEN_ELDER' };
   if (role === 'CAREGIVER') {
-    const openElder = text.match(/^(?:please )?(?:open|show|go to|show me)? ?(?:the )?(.+?)(?:'s|s'| ka| ki| ke) (health|wearable|medicine|medicines|medication|safety|care team|care providers?)\b/);
-    if (openElder?.[1] && openElder[2] && !/^(my|me|mera|meri|mere)$/.test(openElder[1].trim())) {
+    const openElder =
+      text.match(/^(?:please )?(?:open|show|go to|show me)? ?(?:the )?(.+?)(?:'s|s'| ka| ki| ke) (health|wearable|medicine|medicines|medication|safety|care team|care providers?)\b/) ??
+      text.match(/^(.+?) (?:का|की|के) (health|medicines?|safety|हेल्थ|सेहत|दवा|दवाई|दवाइयाँ)/u);
+    if (openElder?.[1] && openElder[2] && !/^(my|me|mera|meri|mere|मेरा|मेरी|मेरे)$/.test(openElder[1].trim())) {
       const kind = openElder[2];
-      const screen = /health|wearable/.test(kind) ? 'elder_health' : /care/.test(kind) ? 'elder_care_team' : 'elder_safety';
+      const screen = /health|wearable|हेल्थ|सेहत/.test(kind) ? 'elder_health' : /care/.test(kind) ? 'elder_care_team' : 'elder_safety';
       return { category: 'CAREGIVER_QUERY', name: 'OPEN_ELDER', target: openElder[1].trim(), screen };
     }
     if (/\b(safety alerts?|unresolved|medication (alerts?|concerns?)|safety concerns?|medicine alerts?)\b|(सुरक्षा|सेफ्टी).*(अलर्ट|चेतावनी)/.test(text)) {
@@ -346,9 +397,11 @@ export function routeCommand(u: Utterance, role: 'ELDER' | 'CAREGIVER'): Command
   }
 
   // 14. Health & wearable data.
-  if (/\b(health (summary|report|update|status)|how is my health|meri health|mera health|sehat kaisi|health kaisi|health batao|sehat batao)\b|(सेहत|स्वास्थ्य|हेल्थ).*(कैसी|बताओ|सारांश|रिपोर्ट)/.test(text)) {
+  if (/\b(health (summary|report|update|status)|how is my health|meri health|mera health|sehat kaisi|health kaisi|health batao|sehat batao)\b|(सेहत|स्वास्थ्य|हेल्थ|health).*(कैसी|बताओ|सारांश|रिपोर्ट)/.test(text)) {
     return { category: 'HEALTH_QUERY', name: 'SUMMARY' };
   }
+  const vital = vitalIn(text);
+  if (vital) return { category: 'HEALTH_QUERY', name: 'VITAL', vital };
   const metric = metricIn(text);
   if (metric) {
     const show = NAV_VERB.test(text) || /\b(report|graph|chart|history)\b|रिपोर्ट/.test(text);
@@ -417,7 +470,7 @@ const MESSAGE_PATTERNS: RegExp[] = [
   /^(?:please )?(?:message|text|tell) (.+?),? (?:saying|that)[:,]? (.+)$/i,
   /^(.+?) ko (?:message|msg|sandesh|text|massage)(?: bhejo| bhej do| bhejiye| karo| kar do| send karo)(?:,? (?:ki|ke) (.+))?$/i,
   /^(.+?) ko (?:bolo|batao|bata do|keh do|kaho|bol do)(?: ki)? (.+)$/i,
-  /^(.+?) को (?:मैसेज|संदेश|मेसेज)(?: भेजो| भेज दो| भेजिए| करो)(?:,? कि (.+))?$/u,
+  /^(.+?) को (?:मैसेज|संदेश|मेसेज|message|msg)(?: भेजो| भेज दो| भेजिए| करो)(?:,? कि (.+))?$/u,
   /^(.+?) को (?:बोलो|बताओ|बता दो|कह दो|बोल दो)(?: कि)? (.+)$/u,
 ];
 

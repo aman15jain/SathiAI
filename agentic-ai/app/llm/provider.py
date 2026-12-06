@@ -86,7 +86,15 @@ class GeminiLlmProvider(LlmProvider):
         return text or grounded
 
 
-def with_general_info_disclaimer(body: str) -> str:
+_DISCLAIMER = {
+    "hi": "यह सामान्य जानकारी है, डॉक्टरी सलाह नहीं — कोई भी चिंता हो तो अपने डॉक्टर या फार्मासिस्ट से बात करें।",
+    "hinglish": "Yeh general information hai, medical advice nahi — koi bhi chinta ho toh apne doctor ya pharmacist se baat kijiye.",
+}
+
+
+def with_general_info_disclaimer(body: str, language: str = "en") -> str:
+    if language in _DISCLAIMER:
+        return f"{body} {_DISCLAIMER[language]}"
     return MockLlmProvider().compose("medicine_general_info", body=body)
 
 

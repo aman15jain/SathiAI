@@ -15,6 +15,25 @@ class Settings(BaseSettings):
     llm_provider: str = "mock"
     llm_api_key: str = ""
     llm_model: str = "gemini-flash-lite-latest"
+
+    #: Sarvam AI (docs.sarvam.ai): speech recognition, spoken replies and chat. Empty key = off; the
+    #: app then uses the phone's own speech engines and Gemini alone.
+    sarvam_api_key: str = ""
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    sarvam_chat_model: str = "sarvam-105b-conversations"
+    #: Empty = the model's default voice.
+    sarvam_tts_speaker: str = ""
+    #: Speaking speed; 1.0 is normal.
+    sarvam_tts_pace: float = 1.15
+    #: Who words answers first: auto (Sarvam when its key is set), sarvam or gemini.
+    chat_provider: str = "auto"
+    #: Try the other provider when the first one fails.
+    chat_fallback_enabled: bool = True
+    #: Time allowed for one Sarvam chat answer, including its retry.
+    chat_timeout_seconds: float = 8.0
+
     embedding_provider: str = "mock"
     embedding_api_key: str = ""
     embedding_model: str = "gemini-embedding-001"

@@ -50,6 +50,7 @@ import { UsersService } from '../modules/users/users.service';
 import type { UsersRepository } from '../modules/users/users.types';
 import { DoseGenerationService } from '../modules/reminders/doseGeneration.service';
 import { VoiceController } from '../modules/voice/voice.controller';
+import type { SpeechClient } from '../modules/voice/speech.client';
 import { voiceRoutes } from '../modules/voice/voice.routes';
 import { VoiceService } from '../modules/voice/voice.service';
 import type { VoiceRepository } from '../modules/voice/voice.types';
@@ -116,6 +117,8 @@ export interface AppDeps extends HealthDeps {
   jwt: JwtConfig;
   reminderConfig: ReminderConfig;
   aiOrchestratorClient: AiOrchestratorClient;
+  /** Cloud speech; without it the app uses the phone's own speech engines. */
+  speechClient?: SpeechClient;
   /** Shared secret the agentic-ai service presents on /internal/* calls — see common/middleware/internalAuth.ts. */
   internalApiKey: string;
   /** Phase 13: medication safety monitoring. */
@@ -246,6 +249,23 @@ export function buildRoutes(deps: AppDeps): Router {
     wearablesService,
   );
   const communicationService = deps.communicationService ?? buildCommunicationService(deps);
+  const healthTrackerService = new HealthTrackerService({
+    repo: deps.wearablesRepository,
+    family: familyService,
+    audit: deps.auditLogger,
+    people: { profile: (userId) => deps.usersRepository.getFullProfile(userId) },
+    birthDates: { dateOfBirth: async (elderId) => (await deps.medicationSafetyRepository.getHealthProfile(elderId))?.dateOfBirth ?? null },
+    demoMode: deps.wearableDemoMode,
+    ensureDemoData: (elderId) => wearablesService.ensureDemoData(elderId),
+  });
+  const findCaregiversService = new FindCaregiversService({
+    repo: deps.findCaregiversRepository,
+    family: deps.familyRepository,
+    access: familyService,
+    photos: deps.usersRepository,
+    notifications: notificationsService,
+    audit: deps.auditLogger,
+  });
   const voiceAssistant = new VoiceAssistantService({
     conversations: new ConversationStore(),
     voiceRepo: deps.voiceRepository,
@@ -262,6 +282,8 @@ export function buildRoutes(deps: AppDeps): Router {
     missedAfterMinutes: deps.reminderConfig.missedDoseGraceMinutes,
     safety: medicationSafetyService,
     health: wearablesService,
+    tracker: healthTrackerService,
+    bookings: findCaregiversService,
     ai: deps.aiOrchestratorClient,
   });
   const aiService = new AiService(deps.aiOrchestratorClient);
@@ -293,7 +315,7 @@ export function buildRoutes(deps: AppDeps): Router {
     emergencyContactsRoutes(new EmergencyContactsController(emergencyService, familyService), deps.jwt.accessSecret),
   );
   router.use('/api/emergency', emergencyEventsRoutes(new EmergencyEventsController(emergencyService, familyService), deps.jwt.accessSecret));
-  router.use('/api/voice', voiceRoutes(new VoiceController(voiceService, familyService, voiceAssistant), deps.jwt.accessSecret));
+  router.use('/api/voice', voiceRoutes(new VoiceController(voiceService, familyService, voiceAssistant), deps.jwt.accessSecret, deps.speechClient));
   router.use(
     '/api/communication',
     communicationRoutes(new CommunicationController(communicationService, deps.iceConfig ?? NO_ICE), deps.jwt.accessSecret),
@@ -305,14 +327,6 @@ export function buildRoutes(deps: AppDeps): Router {
     medicationSafetyRoutes(new MedicationSafetyController(medicationSafetyService, aiService, familyService), deps.jwt.accessSecret),
   );
   router.use('/api/wearables', wearablesRoutes(new WearablesController(wearablesService), deps.jwt.accessSecret, deps.wearableDemoMode));
-  const healthTrackerService = new HealthTrackerService({
-    repo: deps.wearablesRepository,
-    family: familyService,
-    audit: deps.auditLogger,
-    people: { profile: (userId) => deps.usersRepository.getFullProfile(userId) },
-    birthDates: { dateOfBirth: async (elderId) => (await deps.medicationSafetyRepository.getHealthProfile(elderId))?.dateOfBirth ?? null },
-    demoMode: deps.wearableDemoMode,
-  });
   router.use('/api/health-tracker', healthTrackerRoutes(new HealthTrackerController(healthTrackerService), deps.jwt.accessSecret));
   router.use(
     '/api/care-providers',
@@ -321,16 +335,7 @@ export function buildRoutes(deps: AppDeps): Router {
       deps.jwt.accessSecret,
     ),
   );
-  const findCaregiversController = new FindCaregiversController(
-    new FindCaregiversService({
-      repo: deps.findCaregiversRepository,
-      family: deps.familyRepository,
-      access: familyService,
-      photos: deps.usersRepository,
-      notifications: notificationsService,
-      audit: deps.auditLogger,
-    }),
-  );
+  const findCaregiversController = new FindCaregiversController(findCaregiversService);
   router.use('/api/professionals', professionalsRoutes(findCaregiversController, deps.jwt.accessSecret));
   router.use('/api/care-bookings', careBookingsRoutes(findCaregiversController, deps.jwt.accessSecret));
   router.use(
