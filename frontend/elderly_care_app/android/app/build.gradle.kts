@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "com.eldercare.elderly_care_app"
-    compileSdk = flutter.compileSdkVersion
+    // The health plugin (wearables) and androidx.health.connect 1.2 must be compiled against
+    // API 37+. This only changes the APIs the build can see; targetSdk (runtime behaviour) and
+    // minSdk (supported devices) are unchanged.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

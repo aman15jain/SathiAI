@@ -239,7 +239,7 @@ HTTPS/WSS, or reachable from both phones.
   ```powershell
   $env:JAVA_HOME = 'D:\DevTools\jdk21'
   D:\DevTools\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --sdk_root=D:\DevTools\android-sdk --licenses
-  D:\DevTools\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --sdk_root=D:\DevTools\android-sdk "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+  D:\DevTools\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --sdk_root=D:\DevTools\android-sdk "platform-tools" "platforms;android-37" "build-tools;36.0.0"
   flutter config --android-sdk D:\DevTools\android-sdk --jdk-dir D:\DevTools\jdk21
   $env:GRADLE_USER_HOME = 'D:\DevTools\gradle'   # optional: keeps the Gradle cache off C:
   flutter build apk --debug --dart-define=API_BASE_URL=http://<your PC's LAN IP>:4000
