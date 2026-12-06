@@ -1,3 +1,5 @@
+import '../../../core/utils/indian_phone.dart';
+import '../../../shared/widgets/phone_number_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +8,6 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../../shared/widgets/big_button.dart';
-import '../../../core/utils/validators.dart';
 import '../application/care_providers_providers.dart';
 import '../data/care_providers_repository.dart';
 import '../domain/care_provider.dart';
@@ -26,7 +27,7 @@ class CareProviderFormScreen extends ConsumerStatefulWidget {
 class _CareProviderFormScreenState extends ConsumerState<CareProviderFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _phone = TextEditingController(text: widget.existing?.phone ?? '');
+  late final _phone = TextEditingController(text: IndianPhone.digitsOf(widget.existing?.phone));
   late final _organization = TextEditingController(text: widget.existing?.organization ?? '');
   late final _visits = TextEditingController(text: widget.existing?.visitSchedule ?? '');
   late final _notes = TextEditingController(text: widget.existing?.notes ?? '');
@@ -48,7 +49,7 @@ class _CareProviderFormScreenState extends ConsumerState<CareProviderFormScreen>
     final input = CareProviderInput(
       serviceType: _service,
       name: _name.text,
-      phone: _phone.text,
+      phone: IndianPhone.toStored(_phone.text),
       organization: _organization.text,
       visitSchedule: _visits.text,
       notes: _notes.text,
@@ -99,12 +100,7 @@ class _CareProviderFormScreenState extends ConsumerState<CareProviderFormScreen>
                 decoration: InputDecoration(labelText: s.providerName, prefixIcon: const Icon(Icons.person_outline)),
                 validator: (v) => (v == null || v.trim().isEmpty) ? s.nameRequired : null,
               ),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(labelText: s.providerPhone, helperText: s.whatsAppHint, helperMaxLines: 2, prefixIcon: const Icon(Icons.phone_outlined)),
-                validator: (v) => Validators.isValidPhone(v?.trim() ?? '') ? null : s.invalidPhone,
-              ),
+              PhoneNumberField(controller: _phone, label: s.providerPhone),
               gap,
               TextFormField(
                 controller: _organization,

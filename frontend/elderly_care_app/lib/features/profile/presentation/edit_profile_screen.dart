@@ -1,3 +1,5 @@
+import '../../../core/utils/indian_phone.dart';
+import '../../../shared/widgets/phone_number_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/care_tokens.dart';
-import '../../../core/utils/validators.dart';
 import '../../../shared/widgets/big_button.dart';
 import '../../auth/application/auth_controller.dart';
 
@@ -30,7 +31,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final auth = ref.read(authControllerProvider);
     final user = auth is AuthAuthenticated ? auth.user : null;
     _name = TextEditingController(text: user?.fullName ?? '');
-    _phone = TextEditingController(text: user?.phone ?? '');
+    _phone = TextEditingController(text: IndianPhone.digitsOf(user?.phone));
     _language = appLocaleFor(user?.preferredLanguage).languageCode;
   }
 
@@ -49,9 +50,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     // Send only what changed, so an untouched field is never overwritten.
     final name = _name.text.trim();
-    final phone = _phone.text.trim();
+    final phoneDigits = _phone.text;
     final nameChanged = name != (user.fullName ?? '');
-    final phoneChanged = phone != (user.phone ?? '');
+    final phoneChanged = phoneDigits != IndianPhone.digitsOf(user.phone);
     final languageChanged = _language != user.preferredLanguage;
     if (!nameChanged && !phoneChanged && !languageChanged) {
       context.pop();
@@ -62,7 +63,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       await ref.read(authControllerProvider.notifier).updateProfile(
         fullName: nameChanged ? name : null,
-        phone: phoneChanged ? phone : null,
+        phone: phoneChanged ? IndianPhone.toStored(phoneDigits) : null,
         preferredLanguage: languageChanged ? _language : null,
       );
       if (!mounted) return;
@@ -98,15 +99,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 validator: (v) => (v == null || v.trim().isEmpty) ? s.nameRequired : null,
               ),
               const SizedBox(height: CareSpacing.sm),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(labelText: s.phoneOptional, prefixIcon: const Icon(Icons.phone_outlined)),
-                validator: (v) {
-                  final t = v?.trim() ?? '';
-                  return t.isEmpty || Validators.isValidPhone(t) ? null : s.invalidPhone;
-                },
-              ),
+              PhoneNumberField(controller: _phone, label: s.phoneOptional, required: false),
               const SizedBox(height: CareSpacing.lg),
               DropdownButtonFormField<String>(
                 initialValue: _language,

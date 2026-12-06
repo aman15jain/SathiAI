@@ -81,7 +81,7 @@ void main() {
     });
   });
 
-  testWidgets('safety screen shows the status with its caveat, concerns, and lets the elder mark one as seen', (tester) async {
+  testWidgets('safety screen shows the concerns, and lets the elder mark one as seen', (tester) async {
     final harness = await pumpApp(tester);
     harness.safety.summaryToReturn = SafetySummary(
       status: SafetyStatus.concernsFound,
@@ -94,13 +94,19 @@ void main() {
     await _loginAsElder(tester);
     await _openSafetyScreen(tester);
 
-    expect(find.text('Potential concern detected'), findsOneWidget);
-    expect(find.text('Sathi cannot confirm that a medicine is safe.'), findsOneWidget);
+    // The big status box and its "Sathi only checks…" caveat are intentionally not shown here.
+    expect(find.text('Potential concern detected'), findsNothing);
+    expect(find.text('Sathi cannot confirm that a medicine is safe.'), findsNothing);
+    // ...but the last-check line is kept at the top (this summary has no check time recorded yet).
+    expect(find.text('Not checked yet'), findsOneWidget);
     expect(find.text('Crocin and Dolo 650 contain the same ingredient'), findsOneWidget);
     await _tapVisible(tester, find.text('Mark as seen'));
     expect(harness.safety.acknowledged, ['c1']);
-    await _scrollTo(tester, find.text('No verified interaction data is loaded, so interactions could not be checked.'));
+    await _scrollTo(tester, find.text('What could not be fully checked'));
     expect(find.text('What could not be fully checked'), findsOneWidget);
+    // One tappable row per unfinished check; opening it shows the detail.
+    await _tapVisible(tester, find.text('Interactions'));
+    await _scrollTo(tester, find.text('No verified interaction data is loaded, so interactions could not be checked.'));
   });
 
   testWidgets('reporting a possible overdose shows emergency instructions immediately, with SOS and 112', (tester) async {

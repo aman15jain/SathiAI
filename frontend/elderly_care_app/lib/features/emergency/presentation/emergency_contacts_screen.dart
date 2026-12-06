@@ -1,3 +1,5 @@
+import '../../../core/utils/indian_phone.dart';
+import '../../../shared/widgets/phone_number_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,12 +75,7 @@ class EmergencyContactsScreen extends ConsumerWidget {
                   validator: (v) => Validators.required(v, message: 'Please enter a name'),
                 ),
                 const SizedBox(height: CareSpacing.md),
-                TextFormField(
-                  controller: phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Phone Number'),
-                  validator: (v) => Validators.required(v, message: 'Please enter a phone number'),
-                ),
+                PhoneNumberField(controller: phone, label: 'Phone Number', requiredMessage: 'Please enter a phone number'),
                 const SizedBox(height: CareSpacing.md),
                 TextFormField(
                   controller: relationship,
@@ -100,7 +97,7 @@ class EmergencyContactsScreen extends ConsumerWidget {
                 try {
                   await ref
                       .read(emergencyRepositoryProvider)
-                      .createContact(name: name.text.trim(), phone: phone.text.trim(), relationship: relationship.text.trim());
+                      .createContact(name: name.text.trim(), phone: IndianPhone.toStored(phone.text), relationship: relationship.text.trim());
                   ref.invalidate(emergencyContactsProvider);
                   if (context.mounted) Navigator.of(context).pop();
                 } catch (e) {

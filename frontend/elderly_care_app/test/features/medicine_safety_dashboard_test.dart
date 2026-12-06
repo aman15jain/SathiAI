@@ -156,6 +156,8 @@ void main() {
       expect(find.text('9 taken · 3 missed · 1 skipped'), findsOneWidget);
       await _scrollTo(tester, find.text('I feel dizzy'));
       expect(find.textContaining('by voice'), findsOneWidget);
+      await _scrollTo(tester, find.text('What could not be fully checked'));
+      await _tap(tester, find.text('Daily maximum'));
       await _scrollTo(tester, find.text('No verified daily limit is available for: paracetamol.'));
       expect(h.safety.summaryElderIds.every((id) => id == null), isTrue);
     });
@@ -184,8 +186,7 @@ void main() {
       await tester.tap(find.byTooltip('Medicine safety'));
       await tester.pumpAndSettle();
 
-      expect(find.text('No issues found in performed checks'), findsOneWidget);
-      expect(find.text('Sathi cannot confirm that a medicine is safe.'), findsOneWidget);
+      expect(find.text('Sathi cannot confirm that a medicine is safe.'), findsNothing);
       expect(find.text('No concerns need professional review right now.'), findsOneWidget);
       await _scrollTo(tester, find.text('No medicines are recorded.'));
       await _scrollTo(tester, find.text('No side effects reported in the last 31 days.'));

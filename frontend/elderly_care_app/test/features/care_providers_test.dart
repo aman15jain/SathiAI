@@ -112,11 +112,11 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Please enter your name'), findsOneWidget);
-    expect(find.text('Enter a valid phone number'), findsOneWidget);
+    expect(find.text('Enter a 10-digit mobile number'), findsOneWidget);
     expect(harness.careProviders.byElder['e1'] ?? const [], isEmpty);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Sunita');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number'), '+91 90000 11111');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Phone number'), '9000011111');
     await tester.enterText(find.widgetWithText(TextFormField, 'Visit times (optional)'), 'Daily 4-7 pm');
     await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));

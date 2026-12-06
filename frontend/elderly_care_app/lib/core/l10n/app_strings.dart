@@ -241,6 +241,7 @@ abstract class AppStrings {
   String get phoneOptional;
   String get nameRequired;
   String get invalidPhone;
+  String get invalidPhone10;
   String get profileSaved;
   String get emailCannotChange;
   String get chooseLanguage;
@@ -830,6 +831,8 @@ class EnStrings extends AppStrings {
   String get nameRequired => 'Please enter your name';
   @override
   String get invalidPhone => 'Enter a valid phone number';
+  @override
+  String get invalidPhone10 => 'Enter a 10-digit mobile number';
   @override
   String get profileSaved => 'Profile saved';
   @override
@@ -1588,6 +1591,8 @@ class HiStrings extends AppStrings {
   String get nameRequired => 'कृपया अपना नाम लिखें';
   @override
   String get invalidPhone => 'सही फ़ोन नंबर लिखें';
+  @override
+  String get invalidPhone10 => '10 अंकों का सही मोबाइल नंबर लिखें';
   @override
   String get profileSaved => 'प्रोफ़ाइल सहेज ली गई';
   @override
