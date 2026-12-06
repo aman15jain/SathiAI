@@ -162,7 +162,7 @@ void main() {
     expect(find.text('Get help now'), findsNothing);
   });
 
-  testWidgets('medicine details show the prescription comparison, cited information, and survive the AI being down', (tester) async {
+  testWidgets('medicine details show the prescription comparison and no "About this medicine" section', (tester) async {
     final harness = await pumpApp(tester);
     harness.medicines.medicinesToReturn = const [
       Medicine(id: 'm1', name: 'Glycomet 500', dosage: '1 tablet', isActive: true, ingredients: [MedicineIngredient(name: 'Metformin', strengthAmount: 500, strengthUnit: 'mg')]),
@@ -190,48 +190,8 @@ void main() {
     expect(find.text('Different'), findsOneWidget);
     await _scrollTo(tester, find.text("Can't compare"));
     expect(find.text('Prescription: not recorded'), findsOneWidget);
-    await _scrollTo(tester, find.textContaining("isn't available right now"));
-    expect(find.textContaining('Your safety check above is not affected'), findsOneWidget);
-  });
-
-  testWidgets('information sections show source text with citations; missing dosage is labelled unavailable', (tester) async {
-    final harness = await pumpApp(tester);
-    harness.medicines.medicinesToReturn = const [Medicine(id: 'm1', name: 'Glycomet 500', dosage: '1 tablet', isActive: true)];
-    harness.safety
-      ..overviewToReturn = const MedicineOverview(status: SafetyStatus.incomplete, caveat: 'caveat', hasPrescription: false, rows: [], concerns: [])
-      ..informationToReturn = MedicineInformation.fromJson({
-        'matched': true,
-        'ambiguous': false,
-        'confidence': 'medium',
-        'conflicts': [],
-        'disclaimer': 'General information from the sources listed, not medical advice.',
-        'sections': [
-          {
-            'key': 'side_effects',
-            'title': 'Side effects',
-            'available': true,
-            'text': 'Common side effects include nausea.',
-            'citations': [
-              {'sourceId': 'nfi', 'sourceName': 'Test Formulary', 'edition': '6th', 'page': '533', 'section': 'side_effects', 'verificationStatus': 'verified'},
-            ],
-            'note': null,
-          },
-          {'key': 'dosage', 'title': 'Dosage', 'available': false, 'text': null, 'citations': [], 'note': 'No verified dosage information is available.'},
-        ],
-      });
-    await _loginAsElder(tester);
-
-    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Medicines')));
-    await tester.pumpAndSettle();
-    await _tapVisible(tester, find.text('Glycomet 500'));
-
-    await _scrollTo(tester, find.text('Side effects'));
-    await _tapVisible(tester, find.text('Side effects'));
-    expect(find.text('Common side effects include nausea.'), findsOneWidget);
-    expect(find.text('Source: Test Formulary, 6th, page 533 · verified'), findsOneWidget);
-    await _tapVisible(tester, find.widgetWithText(ExpansionTile, 'Dosage'));
-    expect(find.text('No verified dosage information is available.'), findsOneWidget);
-    expect(find.text('Not available'), findsOneWidget);
+    expect(find.text('About this medicine'), findsNothing);
+    expect(find.textContaining('Sathi cannot confirm'), findsNothing);
   });
 
   testWidgets('adding a medicine sends strip details and shows a warning found by the safety check', (tester) async {

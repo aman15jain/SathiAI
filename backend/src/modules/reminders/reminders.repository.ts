@@ -26,14 +26,16 @@ export class PrismaDoseRepository implements DoseRepository {
 
   listForElderInRange(elderId: string, from: Date, to: Date): Promise<DoseRecord[]> {
     return this.prisma.medicineDose.findMany({
-      where: { elderId, scheduledFor: { gte: from, lte: to } },
+      // Doses of a deleted (inactive) medicine are never shown or counted.
+      where: { elderId, scheduledFor: { gte: from, lte: to }, schedule: { medicine: { isActive: true } } },
       orderBy: { scheduledFor: 'asc' },
     });
   }
 
   listOverdue(statuses: DoseStatus[], before: Date): Promise<DoseRecord[]> {
     return this.prisma.medicineDose.findMany({
-      where: { status: { in: statuses }, scheduledFor: { lt: before } },
+      // A deleted medicine's leftover doses must not turn into "missed" alerts.
+      where: { status: { in: statuses }, scheduledFor: { lt: before }, schedule: { medicine: { isActive: true } } },
     });
   }
 

@@ -130,9 +130,14 @@ def build_name_lookup(entries: list[dict]) -> dict[str, str]:
     return lookup
 
 
-UPSERT_BATCH_SIZE = 50
+#: Texts embedded and saved per step. Small on purpose: the Gemini client splits a call into several
+#: requests sent back to back, and one 429 part-way throws away the whole call. A small call costs
+#: little to repeat, and every finished step is saved, so a rate limit can never undo earlier work.
+UPSERT_BATCH_SIZE = 10
 #: Waits (seconds) before retrying a batch the embedding API rejected for rate limiting.
-RATE_LIMIT_BACKOFF: tuple[float, ...] = (20.0, 60.0)
+#: The per-minute quota window resets after ~60s, so after one short wait the later waits are a full
+#: window each; several retries let one sync ride out a few windows instead of giving up half-way.
+RATE_LIMIT_BACKOFF: tuple[float, ...] = (20.0, 65.0, 65.0, 65.0, 65.0)
 
 
 def is_rate_limit(exc: Exception) -> bool:
@@ -182,6 +187,7 @@ def ingest_knowledge_base(
     topics: list | None = None,
     max_embedding_calls: int | None = None,
     group_embeddings: bool = True,
+    pause_seconds: float = 0.0,
 ) -> IngestionReport:
     """Idempotent sync of the knowledge base into the vector store:
     new chunk -> embedded and inserted; changed chunk (text or embedding model) -> re-embedded and
@@ -193,7 +199,10 @@ def ingest_knowledge_base(
     embedding requests instead of ~4,000 (Gemini's free tier allows 1,000 a day). Retrieval is
     always filtered to the identified medicine first; within it, the section is ranked by BM25 and
     the question's intent (app/rag/hybrid.py). `max_embedding_calls` leaves quota for live
-    questions; whatever is left over is reported as pending and embedded by the next sync."""
+    questions; whatever is left over is reported as pending and embedded by the next sync.
+
+    `pause_seconds` sleeps between batches so a large first sync stays under the embedding API's
+    per-minute token limit (free tier: ~30k tokens/min) instead of hitting a 429 every few seconds. Nothing is slept when there is nothing more to embed."""
     chunks = split_documents(entries_to_documents(entries) + list(topics or []), embedding_model)
     desired = {c.id: c for c in chunks}
     index = store.stored_index()
@@ -228,6 +237,8 @@ def ingest_knowledge_base(
             batch = batch[: max(0, budget - calls)]
         if not batch:
             break
+        if start > 0 and pause_seconds > 0:
+            time.sleep(pause_seconds)
         vectors = _embed_with_retry(store, [_group_text(groups[g]) for g in batch])
         calls += len(batch)
         batch_chunks, batch_vectors = [], []
@@ -244,6 +255,8 @@ def ingest_knowledge_base(
             batch = batch[: max(0, budget - calls)]
         if not batch:
             break
+        if start > 0 and pause_seconds > 0:
+            time.sleep(pause_seconds)
         _upsert_with_retry(store, batch)
         calls += len(batch)
         written += batch

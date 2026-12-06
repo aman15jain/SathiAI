@@ -47,7 +47,7 @@ def get_medicine_knowledge_retriever(settings: Settings = Depends(get_settings))
             global _sync_incomplete
             store = KnowledgeVectorStore(create_pgvector_store(settings, get_embeddings(settings)), id_prefix_for(settings.effective_collection))
             try:
-                report = ingest_knowledge_base(store, entries, settings.embedding_model_id, topics, settings.rag_sync_max_embedding_calls, settings.embedding_provider != "local")
+                report = ingest_knowledge_base(store, entries, settings.embedding_model_id, topics, settings.rag_sync_max_embedding_calls, settings.embedding_provider != "local", settings.rag_embed_pause_seconds)
                 _sync_incomplete = report.pending > 0
             except Exception as exc:
                 # A quota/rate limit while embedding NEW chunks must not take down retrieval over the

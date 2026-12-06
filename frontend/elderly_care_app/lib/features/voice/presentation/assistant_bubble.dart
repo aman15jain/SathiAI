@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +10,9 @@ import '../../../core/router/app_router.dart';
 import '../../../core/router/router_state.dart';
 import '../../../core/theme/care_tokens.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/domain/app_user.dart';
 import 'assistant_widgets.dart';
+import 'voice_mic_button.dart';
 import 'voice_screen.dart';
 
 /// The small SathiAI icon in the lower right corner of every section. Tapping it opens the
@@ -40,29 +43,34 @@ class _AssistantBubbleOverlayState extends ConsumerState<AssistantBubbleOverlay>
   bool _show(String path) => !_hiddenOn.contains(path) && !path.startsWith('/games/');
 
   /// Clear of the tab bar, an add button, or a message or booking bar at the bottom.
-  double _bottom(String path) =>
-      CareSpacing.lg +
-      (_tabs.contains(path) ? 80 : 0) +
-      (_withAddButton.contains(path) || path.startsWith('/care-providers/') ? 80 : 0) +
-      (path.startsWith('/connect/chat/') || path.startsWith('/find-caregivers/') ? 96 : 0);
+  double _bottom(String path, {required bool elder}) {
+    final clear =
+        CareSpacing.lg +
+        (_tabs.contains(path) ? 80 : 0) +
+        (_withAddButton.contains(path) || path.startsWith('/care-providers/') ? 80 : 0) +
+        (path.startsWith('/connect/chat/') || path.startsWith('/find-caregivers/') ? 96 : 0);
+    // Elders also have the small mic (VoiceMicOverlay) in this corner: sit just above it.
+    return elder && voiceMicVisibleOn(path) ? math.max(clear, voiceMicBottomOffset(path) + 64) : clear;
+  }
 
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final popups = ref.watch(openPopupsProvider);
-    final signedIn = ref.watch(authControllerProvider) is AuthAuthenticated;
+    final auth = ref.watch(authControllerProvider);
+    final elder = auth is AuthAuthenticated && auth.user.role == AppRole.elder;
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (signedIn)
+        if (auth is AuthAuthenticated)
           _AfterFrame(
             listenable: Listenable.merge([router.routerDelegate, popups]),
             builder: (context) {
               final path = currentPathOf(router);
               final media = MediaQuery.of(context);
               if (!_show(path) || popups.any || media.viewInsets.bottom > 0) return const SizedBox.shrink();
-              final base = _bottom(path) + media.viewPadding.bottom;
+              final base = _bottom(path, elder: elder) + media.viewPadding.bottom;
               final highest = (media.size.height - media.viewPadding.top - kToolbarHeight - _size).clamp(base, double.infinity);
               return Align(
                 alignment: Alignment.bottomRight,

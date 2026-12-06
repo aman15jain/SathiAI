@@ -177,6 +177,75 @@ def test_grouped_embedding_one_call_per_record_with_budget_and_resume() -> None:
     assert (third.embedding_calls, third.added, third.removed) == (0, 0, 0)
 
 
+def test_pause_between_batches_only_when_more_remain(monkeypatch) -> None:
+    import app.rag.ingest as ingest_module
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(ingest_module, "UPSERT_BATCH_SIZE", 1)
+    store = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    topics = topics_to_documents(TOPICS, NFI)
+    report = ingest_knowledge_base(store, ENTRIES, "m", topics, pause_seconds=15.0)
+    assert report.pending == 0
+    # 4 records in batches of 1 -> a pause before every batch except the first; none when unchanged.
+    assert sleeps == [15.0] * (report.embedding_calls - 1)
+    sleeps.clear()
+    ingest_knowledge_base(store, ENTRIES, "m", topics, pause_seconds=15.0)
+    assert sleeps == []
+
+
+def test_rate_limit_is_retried_across_several_waits(monkeypatch) -> None:
+    import app.rag.ingest as ingest_module
+
+    waits: list[float] = []
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: waits.append(s))
+    inner = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    real_embed = inner.embed_texts
+    failures = {"left": 3}
+
+    def flaky(texts):
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise RuntimeError("429 Too Many Requests")
+        return real_embed(texts)
+
+    inner.embed_texts = flaky  # type: ignore[method-assign]
+    report = ingest_knowledge_base(inner, ENTRIES, "m", topics_to_documents(TOPICS, NFI))
+    assert report.pending == 0
+    assert waits == [20.0, 65.0, 65.0]  # three 429s survived, then it carried on
+
+
+def test_a_rate_limit_part_way_keeps_earlier_batches(monkeypatch) -> None:
+    """The old failure mode: one 429 mid-sync discarded the whole call, so nothing was ever saved.
+    Now each small batch is saved as soon as it is embedded."""
+    import app.rag.ingest as ingest_module
+
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ingest_module, "UPSERT_BATCH_SIZE", 1)
+    monkeypatch.setattr(ingest_module, "RATE_LIMIT_BACKOFF", ())  # no retries: the first 429 aborts
+    store = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    real_embed = store.embed_texts
+    state = {"calls": 0}
+
+    def fails_on_third(texts):
+        state["calls"] += 1
+        if state["calls"] == 3:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+        return real_embed(texts)
+
+    store.embed_texts = fails_on_third  # type: ignore[method-assign]
+    topics = topics_to_documents(TOPICS, NFI)
+    try:
+        ingest_knowledge_base(store, ENTRIES, "m", topics)
+    except RuntimeError:
+        pass
+    saved_after_failure = len(store.stored_hashes())
+    assert saved_after_failure > 0  # the two finished batches were kept
+    store.embed_texts = real_embed  # type: ignore[method-assign]
+    report = ingest_knowledge_base(store, ENTRIES, "m", topics)
+    assert report.pending == 0 and report.embedding_calls < 4  # resumed, did not start over
+
+
 def test_sync_never_deletes_another_environments_sources() -> None:
     """A process without a (gitignored) reference file must not wipe that source's vectors from a
     shared database; chunks of sources it loaded are still cleaned up."""

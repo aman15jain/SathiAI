@@ -10,6 +10,7 @@ import 'helpers/pump_app.dart';
 
 const _elder = AppUser(id: '00000000-0000-4000-8000-000000000001', email: 'rose@example.com', role: AppRole.elder, fullName: 'Rose', preferredLanguage: 'en');
 final _bubble = find.byKey(const Key('assistant-bubble'));
+final _mic = find.byKey(const Key('voice-mic-overlay'));
 final _popup = find.byKey(const Key('assistant-popup'));
 
 GoRouter _router(WidgetTester tester) => ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(appRouterProvider);
@@ -22,6 +23,8 @@ void main() {
       _router(tester).go(path);
       await tester.pumpAndSettle();
       expect(_bubble, findsOneWidget, reason: path);
+      // Never on top of the elder's small mic.
+      expect(tester.getRect(_bubble).overlaps(tester.getRect(_mic)), isFalse, reason: path);
     }
 
     _router(tester).go('/medicines');
@@ -30,6 +33,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_popup, findsOneWidget);
     expect(_bubble, findsNothing);
+    expect(_mic, findsNothing);
     for (final label in ['Medicine information', 'Health check', 'My bookings', 'More services', 'Tap the wave to speak']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }

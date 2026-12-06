@@ -8,6 +8,7 @@ import 'features/auth/application/auth_controller.dart';
 import 'features/auth/domain/app_user.dart';
 import 'features/communication/presentation/communication_bootstrap.dart';
 import 'features/voice/presentation/assistant_bubble.dart';
+import 'features/voice/presentation/voice_mic_button.dart';
 
 class ElderlyCareApp extends ConsumerWidget {
   const ElderlyCareApp({super.key});
@@ -33,7 +34,7 @@ class ElderlyCareApp extends ConsumerWidget {
       localizationsDelegates: const [AppStrings.delegate, ...GlobalMaterialLocalizations.delegates],
       // Keeps the live call/chat connection and opens the call screen when a call rings.
       builder: (context, child) => CommunicationBootstrap(
-        child: AssistantBubbleOverlay(child: child ?? const SizedBox.shrink()),
+        child: VoiceMicOverlay(child: AssistantBubbleOverlay(child: child ?? const SizedBox.shrink())),
       ),
     );
   }

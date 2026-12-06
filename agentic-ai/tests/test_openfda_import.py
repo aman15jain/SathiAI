@@ -227,7 +227,8 @@ def test_ingestion_writes_in_batches_and_retries_rate_limits(monkeypatch) -> Non
     store = _FlakyStore(RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded"))
     report = ingest_knowledge_base(store, _many_entries(60), "m")  # 120 chunks
     assert report.added == 120
-    assert store.batches == [50, 50, 20]
+    size = ingest_module.UPSERT_BATCH_SIZE
+    assert store.batches == [size] * (120 // size) + ([120 % size] if 120 % size else [])
     assert waits == [ingest_module.RATE_LIMIT_BACKOFF[0]]
 
 
