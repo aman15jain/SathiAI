@@ -7,6 +7,8 @@ from app.agents.known_names import known_names_in
 from app.agents.language_cues import mentions_medicine, with_english_cues, with_english_names
 from app.agents.medicine_agent import MedicineAgent
 from app.agents.medicine_information import DISCLAIMER, build_medicine_information, find_label_interactions, find_side_effect_mentions
+from collections.abc import Callable
+
 from langchain_core.language_models import BaseChatModel
 
 from app.llm.provider import LlmProvider
@@ -30,7 +32,11 @@ class Orchestrator:
         llm: LlmProvider,
         retriever: MedicineKnowledgeRetriever,
         chat_model: BaseChatModel | None = None,
+        gemini_model: Callable[[], BaseChatModel | None] | None = None,
     ):
+        self._node_client = node_client
+        self._llm = llm
+        self._gemini_model = gemini_model
         self._retriever = retriever
         self._medicine_agent = MedicineAgent(MedicineContextTool(node_client), llm, retriever, MedicationSafetyContextTool(node_client))
         self._general_question_agent = GeneralQuestionAgent(chat_model, retriever.catalog)
@@ -40,6 +46,16 @@ class Orchestrator:
     async def handle(self, request: AgentRequest) -> AgentResponse:
         if request.mode == "medicine_query":
             query = with_english_names(request.query or "")
+            if request.medicine_page:
+                agent = MedicineAgent(
+                    MedicineContextTool(self._node_client),
+                    self._llm,
+                    self._retriever,
+                    MedicationSafetyContextTool(self._node_client),
+                    chat_model=self._gemini_model() if self._gemini_model else None,
+                    medicine_page=True,
+                )
+                return await agent.answer_about(request.elder_id, query, request.language, request.medicine, request.use_patient_context)
             if not request.use_patient_context:
                 return await self._medicine_agent.answer_information(request.elder_id, query, request.language, use_patient_context=False)
             return await self._medicine_agent.answer(request.elder_id, query, request.language)

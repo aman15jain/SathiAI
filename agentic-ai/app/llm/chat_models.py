@@ -75,6 +75,11 @@ class FallbackChatModel(BaseChatModel):
         raise last
 
 
+def create_gemini_model(settings: Settings) -> BaseChatModel | None:
+    """Gemini alone, with no Sarvam before or after it ("Ask Sathi AI about this medicine")."""
+    return create_chat_model(settings.model_copy(update={"chat_provider": "gemini", "chat_fallback_enabled": False}))
+
+
 def create_chat_model(settings: Settings, sarvam: SarvamClient | None = None) -> BaseChatModel | None:
     """The chat model for the answer step, or None when LLM_PROVIDER=mock (then a medicine answer is
     the retrieved text itself, i.e. the deterministic extractive path).

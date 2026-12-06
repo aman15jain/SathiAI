@@ -1,4 +1,4 @@
-import type { AiAnswer, AiOrchestratorClient, MedicineDescriptor, MedicineInformation } from './ai.types';
+import type { AiAnswer, AiOrchestratorClient, MedicineAskOptions, MedicineDescriptor, MedicineInformation } from './ai.types';
 
 /** Thin pass-through to the Python orchestrator. Node's only job here is authorization
  * (already done by the controller via resolveElderScope) and shaping the HTTP response —
@@ -6,8 +6,8 @@ import type { AiAnswer, AiOrchestratorClient, MedicineDescriptor, MedicineInform
 export class AiService {
   constructor(private readonly orchestrator: AiOrchestratorClient) {}
 
-  askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
-    return this.orchestrator.askMedicineQuestion(elderId, query, language);
+  askMedicineQuestion(elderId: string, query: string, language: string, options?: MedicineAskOptions): Promise<AiAnswer> {
+    return this.orchestrator.askMedicineQuestion(elderId, query, language, options);
   }
 
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer> {

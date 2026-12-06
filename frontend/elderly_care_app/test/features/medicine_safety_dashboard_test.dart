@@ -276,7 +276,7 @@ void main() {
       await _scrollTo(tester, find.text('Prescribed vs recorded'));
       expect(find.text('Edit'), findsNothing);
       expect(find.text('Add'), findsNothing);
-      expect(find.text('Ask Sathi AI about this medicine'), findsNothing);
+      expect(find.text('Ask Sathi AI about this medicine'), findsOneWidget);
       expect(find.text('Report a side effect'), findsNothing);
       expect(find.text('Delete Medicine'), findsNothing);
     });

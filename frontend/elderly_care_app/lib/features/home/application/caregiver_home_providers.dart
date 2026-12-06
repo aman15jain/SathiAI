@@ -20,9 +20,12 @@ final selectedElderIdProvider = NotifierProvider<SelectedElderNotifier, String?>
 /// them. The counts below only tally the statuses the backend assigned — no adherence or
 /// health logic is re-derived in the app.
 class TodayCare {
-  TodayCare(List<DoseView> doses) : doses = [...doses]..sort((a, b) => a.dose.scheduledFor.compareTo(b.dose.scheduledFor));
+  TodayCare(List<DoseView> doses, {this.medicines = const []}) : doses = [...doses]..sort((a, b) => a.dose.scheduledFor.compareTo(b.dose.scheduledFor));
 
   final List<DoseView> doses;
+
+  /// Every active medicine, including those with no dose today.
+  final List<Medicine> medicines;
 
   int get total => doses.length;
   int count(DoseStatus status) => doses.where((d) => d.dose.status == status).length;
@@ -52,7 +55,7 @@ final elderTodayCareProvider = FutureProvider.autoDispose.family<TodayCare, Stri
     Error.throwWithStackTrace(first.error, first.stackTrace);
   }
   final byId = {for (final m in medicines) m.id: m};
-  return TodayCare([for (final d in doses) DoseView(dose: d, medicine: byId[d.medicineId])]);
+  return TodayCare([for (final d in doses) DoseView(dose: d, medicine: byId[d.medicineId])], medicines: medicines);
 });
 
 /// Elders the caregiver has asked Sathi AI about this session. Both AI entry points on the

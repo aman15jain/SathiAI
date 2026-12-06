@@ -214,13 +214,40 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Notifications'), findsOneWidget);
   });
 
-  testWidgets('shortcuts open real screens or jump to sections on the page', (tester) async {
+  testWidgets("a caregiver opens the elder's medicine and asks Sathi AI about it", (tester) async {
+    final harness = await _pumpCaregiverHome(
+      tester,
+      arrange: (h) => h.medicines.medicinesToReturn = const [Medicine(id: 'm1', name: 'Metformin', dosage: '500 mg', isActive: true)],
+    );
+    await _scrollTo(tester, find.bySemanticsLabel('Medicines'));
+    await tester.tap(find.bySemanticsLabel('Medicines'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, "Grandma Rose's Medicines"), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.tap(find.text('Metformin').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Medicine'), findsNothing);
+    final ask = find.text('Ask Sathi AI about this medicine');
+    await tester.ensureVisible(ask);
+    await tester.pumpAndSettle();
+    await tester.tap(ask);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Side effects'));
+    await tester.pumpAndSettle();
+    expect(harness.ai.askedQuestions, ['What are the side effects of Metformin?']);
+    expect(harness.ai.lastAskElderId, 'e1');
+  });
+
+  testWidgets('shortcuts open real screens', (tester) async {
     await _pumpCaregiverHome(tester);
 
     await _scrollTo(tester, find.bySemanticsLabel('Medicines'));
     await tester.tap(find.bySemanticsLabel('Medicines'));
     await tester.pumpAndSettle();
-    expect(tester.getRect(find.text("Today's Care Plan")).top, lessThan(200), reason: 'jumped to the care plan');
+    expect(find.widgetWithText(AppBar, "Grandma Rose's Medicines"), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await _scrollTo(tester, find.bySemanticsLabel('Safety'), delta: -250);
     await tester.tap(find.bySemanticsLabel('Safety'));

@@ -20,6 +20,7 @@ import '../../notifications/application/notifications_providers.dart';
 import '../application/caregiver_home_providers.dart';
 import 'caregiver_home_sections.dart';
 import '../../medication_safety/presentation/safety_dashboard_widgets.dart';
+import '../../medicines/presentation/elder_medicines_screen.dart';
 import '../../wearables/presentation/wearable_summary_card.dart';
 import '../../communication/application/communication_providers.dart';
 
@@ -47,7 +48,6 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
   bool _started = false;
 
   // Anchors so shortcuts can jump to sections on this page.
-  final _planKey = GlobalKey();
   final _healthKey = GlobalKey();
 
   @override
@@ -153,12 +153,7 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
                     reveal(QuickActionsRow(actions: _actions(selected, unreadCount ?? 0), sidePadding: hPad)),
                     if (selected != null) ...[
                       gapL,
-                      pad(
-                        KeyedSubtree(
-                          key: _planKey,
-                          child: reveal(const CareSectionHeader(title: "Today's Care Plan")),
-                        ),
-                      ),
+                      pad(reveal(const CareSectionHeader(title: "Today's Care Plan"))),
                       const SizedBox(height: CareSpacing.xs),
                       pad(reveal(CarePlanTimeline(row: selected))),
                       gapL,
@@ -230,6 +225,14 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
           const SizedBox(height: CareSpacing.xl),
           pad(
             reveal(
+              CareSectionHeader(title: "${selected.displayName}'s Medicines", actionLabel: 'View all', onAction: () => _openMedicines(selected)),
+            ),
+          ),
+          const SizedBox(height: CareSpacing.xs),
+          pad(reveal(ElderMedicinesCard(elderId: selected.elderId, elderName: selected.displayName))),
+          const SizedBox(height: CareSpacing.xl),
+          pad(
+            reveal(
               CareSectionHeader(
                 title: 'Medicine Safety',
                 actionLabel: 'Full report',
@@ -270,6 +273,8 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
     );
   }
 
+  void _openMedicines(ElderDashboardRow elder) => context.push('/medicines/elder/${elder.elderId}', extra: elder.displayName);
+
   List<QuickAction> _actions(ElderDashboardRow? selected, int unread) {
     final hasElder = selected != null;
     void toFamily() => context.go('/caregiver/family');
@@ -286,7 +291,7 @@ class _CaregiverHomeScreenState extends ConsumerState<CaregiverHomeScreen> with 
         label: 'Medicines',
         color: CareColors.accentBlue,
         background: CareColors.accentBlueSoft,
-        onTap: hasElder ? () => _jumpTo(_planKey) : toFamily,
+        onTap: hasElder ? () => _openMedicines(selected) : toFamily,
       ),
       QuickAction(
         icon: Icons.favorite_border,

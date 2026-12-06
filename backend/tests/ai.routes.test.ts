@@ -42,11 +42,32 @@ describe('POST /api/ai/ask', () => {
     expect(aiOrchestrator.lastLanguage).toBe('en');
   });
 
-  it('blocks a caregiver from asking the medicine assistant', async () => {
-    const { app } = buildTestApp();
-    const { caregiverToken } = await registerAndLink(app);
-    const res = await request(app).post('/api/ai/ask').set('Authorization', `Bearer ${caregiverToken}`).send({ query: 'hello' });
-    expect(res.status).toBe(403);
+  it("answers a linked caregiver from the knowledge base without the elder's record", async () => {
+    const { app, aiOrchestrator } = buildTestApp();
+    const { elderId, caregiverToken } = await registerAndLink(app);
+    const res = await request(app).post('/api/ai/ask').set('Authorization', `Bearer ${caregiverToken}`).send({ query: 'What is it used for?', elderId, medicineName: 'Metformin' });
+    expect(res.status).toBe(200);
+    expect(aiOrchestrator.lastElderId).toBe(elderId);
+    expect(aiOrchestrator.lastMedicineOptions).toEqual({ usePatientContext: false, medicinePage: { name: 'Metformin' } });
+  });
+
+  it('blocks a caregiver with no accepted link or no elder', async () => {
+    const { app, aiOrchestrator } = buildTestApp();
+    const { elderId, caregiverToken } = await registerAndLink(app);
+    const stranger = await request(app).post('/api/auth/register').send({ email: 'stranger@example.com', password: 'correct-horse-3', role: 'CAREGIVER', fullName: 'Sam' });
+    const ask = (token: string, body: object) => request(app).post('/api/ai/ask').set('Authorization', `Bearer ${token}`).send({ query: 'What is metformin?', ...body });
+    expect((await ask(stranger.body.accessToken, { elderId })).status).toBe(403);
+    expect((await ask(caregiverToken, {})).status).toBe(400);
+    expect(aiOrchestrator.lastQuery).toBeNull();
+  });
+
+  it("answers a caregiver's emergency or side-effect statement with fixed text, never the AI", async () => {
+    const { app, aiOrchestrator } = buildTestApp();
+    const { elderId, caregiverToken } = await registerAndLink(app);
+    const ask = (query: string) => request(app).post('/api/ai/ask').set('Authorization', `Bearer ${caregiverToken}`).send({ query, elderId });
+    expect((await ask('her lips are swollen and she cannot breathe')).body.response).toContain('112');
+    expect((await ask('I feel dizzy after my BP tablet')).body.response).toContain("hasn't been recorded");
+    expect(aiOrchestrator.lastQuery).toBeNull();
   });
 
   it('rejects an empty query', async () => {

@@ -16,7 +16,7 @@ from app.agents.language_cues import mentions_medicine, with_english_cues
 from app.agents.orchestrator import Orchestrator
 from app.api.speech import sarvam_client
 from app.config import Settings
-from app.llm.chat_models import FallbackChatModel, SarvamChatModel, create_chat_model
+from app.llm.chat_models import FallbackChatModel, SarvamChatModel, create_chat_model, create_gemini_model
 from app.llm.provider import MockLlmProvider
 from app.main import app
 from app.rag.answer_checks import validate_generated_answer
@@ -297,3 +297,41 @@ def test_speech_rejects_oversized_audio_and_needs_the_internal_key(speech) -> No
         assert http.get("/speech/status").status_code == 401
     finally:
         app.dependency_overrides.pop(get_settings, None)
+
+
+# --- "Ask Sathi AI about this medicine" -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("patient_context", [True, False])
+def test_the_medicine_page_is_worded_by_gemini_and_knows_which_medicine_is_open(patient_context) -> None:
+    orchestrator, node = _orchestrator("Sarvam wording about nausea.")
+    orchestrator._gemini_model = lambda: GenericFakeChatModel(messages=iter(["Gemini wording about nausea."]))
+    request = AgentRequest(elder_id="e1", mode="medicine_query", query="What are the side effects?", medicine={"name": "Metformin"}, medicine_page=True, use_patient_context=patient_context)
+    result = asyncio.run(orchestrator.handle(request))
+    assert "Gemini wording" in result.response and "Sarvam" not in result.response
+    assert result.citations
+    assert bool(node.calls) is patient_context
+
+
+def test_the_medicine_page_model_never_includes_sarvam() -> None:
+    model = create_gemini_model(_settings(sarvam_api_key="s", chat_provider="sarvam"))
+    assert model is not None and not isinstance(model, FallbackChatModel) and model._llm_type != "sarvam"
+
+
+def test_a_medicine_saved_only_by_brand_name_is_found_on_its_page() -> None:
+    orchestrator, node = _orchestrator("unused")
+
+    async def context(elder_id):
+        return {"medicines": [{"id": "m1", "name": "Glycomet", "dosage": "2"}]}
+
+    node.get_medication_safety_context = context  # type: ignore[attr-defined]
+    request = AgentRequest(elder_id="e1", mode="medicine_query", query="What are the side effects of Glycomet?", medicine={"name": "Glycomet"}, medicine_page=True)
+    result = asyncio.run(orchestrator.handle(request))
+    assert result.citations and "metformin" in result.response.lower()
+
+
+def test_can_it_be_taken_is_about_the_open_medicine_not_the_dose_history() -> None:
+    orchestrator, _ = _orchestrator("unused")
+    request = AgentRequest(elder_id="e1", mode="medicine_query", query="Can it be taken with other medicines, any warnings?", medicine={"name": "Glycomet"}, medicine_page=True)
+    result = asyncio.run(orchestrator.handle(request))
+    assert "metformin" in result.response.lower()

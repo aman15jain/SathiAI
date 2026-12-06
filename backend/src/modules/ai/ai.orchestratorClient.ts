@@ -1,7 +1,7 @@
 import { env } from '../../config/env';
 import { AppError } from '../../common/errors/AppError';
 import type { KnowledgeInteractionMention, KnowledgeMedicineRef, KnowledgeSideEffectMatch } from '../medicationSafety/medicationSafety.types';
-import type { AiAnswer, AiOrchestratorClient, AskOptions, InformationCitation, MedicineDescriptor, MedicineInformation } from './ai.types';
+import type { AiAnswer, AiOrchestratorClient, AskOptions, InformationCitation, MedicineAskOptions, MedicineDescriptor, MedicineInformation } from './ai.types';
 
 interface HttpCitation {
   source_id: string;
@@ -118,8 +118,16 @@ export class HttpAiOrchestratorClient implements AiOrchestratorClient {
     };
   }
 
-  askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
-    return this.respond({ elder_id: elderId, mode: 'medicine_query', query, language });
+  askMedicineQuestion(elderId: string, query: string, language: string, options: MedicineAskOptions = {}): Promise<AiAnswer> {
+    const page = options.medicinePage;
+    return this.respond({
+      elder_id: elderId,
+      mode: 'medicine_query',
+      query,
+      language,
+      use_patient_context: options.usePatientContext ?? true,
+      ...(page ? { medicine_page: true, medicine: page.name ? { name: page.name } : null } : {}),
+    });
   }
 
   askGeneralQuestion(elderId: string, query: string, language: string, options: AskOptions = {}): Promise<AiAnswer> {

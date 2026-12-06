@@ -1,5 +1,5 @@
 import { AppError } from '../../src/common/errors/AppError';
-import type { AiAnswer, AiOrchestratorClient, AskOptions, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
+import type { AiAnswer, AiOrchestratorClient, AskOptions, MedicineAskOptions, MedicineDescriptor, MedicineInformation } from '../../src/modules/ai/ai.types';
 import type { KnowledgeInteractionMention, KnowledgeSideEffectMatch } from '../../src/modules/medicationSafety/medicationSafety.types';
 
 /** Records what Node sent it and returns a settable canned answer — Python is never called in tests. */
@@ -15,7 +15,10 @@ export class FakeAiOrchestratorClient implements AiOrchestratorClient {
     action: null,
   };
 
-  async askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer> {
+  lastMedicineOptions: MedicineAskOptions | undefined;
+
+  async askMedicineQuestion(elderId: string, query: string, language: string, options?: MedicineAskOptions): Promise<AiAnswer> {
+    this.lastMedicineOptions = options;
     if (this.failGeneralQuestion) throw AppError.serviceUnavailable('AI service unavailable');
     this.lastElderId = elderId;
     this.lastQuery = query;

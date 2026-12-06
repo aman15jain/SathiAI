@@ -25,8 +25,8 @@ class MedicineDetailsScreen extends ConsumerStatefulWidget {
   /// ACCEPTED family link). null = the signed-in elder.
   final String? elderId;
 
-  /// Caregiver view: no delete, no prescription editing, no side-effect report, no AI question
-  /// (those are elder-only on the backend too).
+  /// Caregiver view: no delete, no prescription editing, no side-effect report
+  /// (those are elder-only on the backend too). Asking Sathi AI is available to both.
   final bool readOnly;
 
   @override
@@ -209,14 +209,14 @@ class _SafetySection extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          onPressed: () => showAskMedicineSheet(context, medicine, elderId: elderId),
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Ask Sathi AI about this medicine'),
+        ),
         if (!readOnly) ...[
-          const SizedBox(height: 16),
-          FilledButton.tonalIcon(
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            onPressed: () => showAskMedicineSheet(context, medicine),
-            icon: const Icon(Icons.auto_awesome),
-            label: const Text('Ask Sathi AI about this medicine'),
-          ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),

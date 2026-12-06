@@ -23,8 +23,10 @@ void main() {
       _router(tester).go(path);
       await tester.pumpAndSettle();
       expect(_bubble, findsOneWidget, reason: path);
-      // Never on top of the elder's small mic.
-      expect(tester.getRect(_bubble).overlaps(tester.getRect(_mic)), isFalse, reason: path);
+      // The only floating assistant button, and never on top of an Add button.
+      expect(_mic, findsNothing, reason: path);
+      final add = find.byType(FloatingActionButton);
+      if (add.evaluate().isNotEmpty) expect(tester.getRect(_bubble).overlaps(tester.getRect(add.first)), isFalse, reason: path);
     }
 
     _router(tester).go('/medicines');

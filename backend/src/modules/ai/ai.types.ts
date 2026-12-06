@@ -33,6 +33,13 @@ export interface AskOptions {
   usePatientContext?: boolean;
 }
 
+export interface MedicineAskOptions {
+  /** False for a caregiver: reference information only, no elder record is read. */
+  usePatientContext?: boolean;
+  /** Set for "Ask Sathi AI about this medicine": a knowledge-base answer worded by Gemini only. */
+  medicinePage?: { name?: string };
+}
+
 /** What Node tells the AI service about a medicine. Names only — no personal data. */
 export interface MedicineDescriptor {
   name: string;
@@ -81,7 +88,7 @@ export interface MedicineInformation {
 }
 
 export interface AiOrchestratorClient {
-  askMedicineQuestion(elderId: string, query: string, language: string): Promise<AiAnswer>;
+  askMedicineQuestion(elderId: string, query: string, language: string, options?: MedicineAskOptions): Promise<AiAnswer>;
   getCaregiverInsight(elderId: string, language: string): Promise<AiAnswer>;
   /** Natural conversation (no personal data). A medicine question sent here is still answered by the
    * medicine RAG pipeline: the AI service enforces that. Used by the assistant's fallback. */

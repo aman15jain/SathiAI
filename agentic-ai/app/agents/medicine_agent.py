@@ -1,6 +1,8 @@
 import asyncio
 import re
 
+from langchain_core.language_models import BaseChatModel
+
 from app.agents.guardrails import check_guardrails
 from app.agents.indian_brands import find_brands
 from app.agents.known_names import known_names_in
@@ -54,6 +56,8 @@ _TELL_ME_THE_NAME = {
 }
 #: "What is Dolo?", "पैरासिटामोल क्या है": answered with what it is for.
 _WHAT_IS = re.compile(r"\b(what is|what's|tell me about|kya (hai|hota|hoti))\b|क्या (है|होता|होती)", re.I)
+#: "Have I taken it today?", unlike "can it be taken with food?".
+_DOSE_HISTORY = re.compile(r"(did|have|has|how (many|often))", re.I)
 _ADHERENCE_KEYWORDS = ("taken", "took", "adherence", "missed", "skip")
 _GENERAL_INFO_KEYWORDS = (
     "what is", "what's", "side effect", "used for", "purpose of", "why do i take", "what does", "tell me about",
@@ -117,11 +121,27 @@ class MedicineAgent:
         llm: LlmProvider,
         retriever: MedicineKnowledgeRetriever,
         context_tool: MedicationSafetyContextTool | None = None,
+        chat_model: BaseChatModel | None = None,
+        medicine_page: bool = False,
     ):
         self._tool = tool
         self._llm = llm
         self._retriever = retriever
         self._context_tool = context_tool
+        self._chat_model = chat_model
+        self._medicine_page = medicine_page
+
+    async def answer_about(self, elder_id: str, query: str, language: str, medicine: MedicineDescriptor | None, use_patient_context: bool) -> AgentResponse:
+        """A question typed on one medicine's page: "can it be taken with food?" means that medicine."""
+        if medicine is not None and not (_mentions_adherence(query) and _DOSE_HISTORY.search(query)):
+            if not (self._retriever.catalog.identify(query).found or find_brands(query) or known_names_in(query)):
+                query = f"{query.rstrip(' ?')} ({medicine.generic_name or medicine.name})?"
+        result = await self.try_information(elder_id, query, language, use_patient_context)
+        if result is not None:
+            return result
+        if use_patient_context:
+            return await self.answer(elder_id, query, language)
+        return AgentResponse(response=self._llm.compose("medicine_general_info_not_found"), language=language, sources=[], confidence="low")
 
     async def answer_information(self, elder_id: str, query: str, language: str, use_patient_context: bool = True) -> AgentResponse:
         """A medicine question asked in conversation: the same guardrails, retrieval, validation and
@@ -226,7 +246,11 @@ class MedicineAgent:
         brands = find_brands(query)
         catalog = self._retriever.catalog
         lang = lang_of(language)
-        own = bool(medicines_named_in(query, elder_medicines(catalog, context)))
+        named = medicines_named_in(query, elder_medicines(catalog, context))
+        if self._medicine_page:
+            # Saved only as "Dolo": the record doesn't say what it contains, so the brand list does.
+            named = [m for m in named if m.catalog_ids or m.generic_name or m.ingredients]
+        own = bool(named)
         if not brands or own:
             names = [] if own or catalog.identify(query).found or _mentions_adherence(query) else known_names_in(query)
             if names:
@@ -387,7 +411,7 @@ class MedicineAgent:
                                  patient_context_used=used if personal else [], safety=self._safety(context, own) if personal else None)
 
         docs = [s.document for s, _ in entries]
-        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model, lang)
+        body, _model_used = generate_grounded_answer(query, docs, self._chat_model or self._retriever.chat_model, lang)
 
         by_section: dict[str, list[tuple[str, str]]] = {}
         for s, e in entries:
@@ -436,7 +460,7 @@ class MedicineAgent:
             return AgentResponse(response=text, language=language, sources=[], confidence="low")
         docs = [focus(s.document, query) for s in hits]
         lang = lang_of(language)
-        body, _model_used = generate_grounded_answer(query, docs, self._retriever.chat_model, lang)
+        body, _model_used = generate_grounded_answer(query, docs, self._chat_model or self._retriever.chat_model, lang)
         citations = [Citation(**citation_from_metadata(d.metadata, d.id).as_dict()) for d in docs]
         first = docs[0].metadata
         pages = ", ".join(dict.fromkeys(f"PDF page {d.metadata.get('page')} ({d.metadata.get('chapter')})" for d in docs))

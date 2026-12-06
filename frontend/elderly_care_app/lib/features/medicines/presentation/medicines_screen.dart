@@ -45,7 +45,7 @@ class MedicinesScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(CareSpacing.screenH - 4, CareSpacing.sm, CareSpacing.screenH - 4, 104),
                     itemCount: list.length + 1,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, i) => i == 0 ? const _SafetyEntryCard() : _MedicineCard(medicine: list[i - 1]),
+                    itemBuilder: (context, i) => i == 0 ? SafetyEntryCard(onTap: () => context.push('/medicines/safety')) : MedicineCard(medicine: list[i - 1], onTap: () => context.push('/medicines/${list[i - 1].id}', extra: list[i - 1])),
                   ),
                 ),
         ),
@@ -75,9 +75,11 @@ class _EmptyMedicines extends StatelessWidget {
   }
 }
 
-class _MedicineCard extends StatelessWidget {
-  const _MedicineCard({required this.medicine});
+/// Shared by the elder's list and the caregiver's view of it.
+class MedicineCard extends StatelessWidget {
+  const MedicineCard({required this.medicine, required this.onTap, super.key});
   final Medicine medicine;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -89,14 +91,15 @@ class _MedicineCard extends StatelessWidget {
         title: Text(medicine.name),
         subtitle: Text(medicine.dosage),
         trailing: const Icon(Icons.chevron_right, size: 30, color: CareColors.textMuted),
-        onTap: () => context.push('/medicines/${medicine.id}', extra: medicine),
+        onTap: onTap,
       ),
     );
   }
 }
 
-class _SafetyEntryCard extends StatelessWidget {
-  const _SafetyEntryCard();
+class SafetyEntryCard extends StatelessWidget {
+  const SafetyEntryCard({required this.onTap, super.key});
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +111,7 @@ class _SafetyEntryCard extends StatelessWidget {
         title: Text(AppStrings.of(context).safetyCheckTitle),
         subtitle: Text(AppStrings.of(context).safetyCheckSubtitle),
         trailing: const Icon(Icons.chevron_right, size: 30, color: CareColors.textMuted),
-        onTap: () => context.push('/medicines/safety'),
+        onTap: onTap,
       ),
     );
   }

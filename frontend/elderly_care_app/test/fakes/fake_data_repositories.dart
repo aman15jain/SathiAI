@@ -307,10 +307,12 @@ class FakeAiRepository extends AiRepository {
 
   MedicineAnswer medicineAnswerToReturn = const MedicineAnswer(response: 'No answer configured.');
   final List<String> askedQuestions = [];
+  String? lastAskElderId;
 
   @override
-  Future<MedicineAnswer> askMedicineQuestion(String query) async {
+  Future<MedicineAnswer> askMedicineQuestion(String query, {String? elderId, String? medicineName}) async {
     askedQuestions.add(query);
+    lastAskElderId = elderId;
     return medicineAnswerToReturn;
   }
 

@@ -8,17 +8,17 @@ import '../../medicines/domain/medicine_models.dart';
 import 'safety_dashboard_widgets.dart';
 import 'safety_widgets.dart';
 
-/// Elder-only: ask the medicine assistant (Flutter → Node → AI service). Answers come from the
+/// Ask the medicine assistant (Flutter → Node → AI service); a caregiver passes [elderId]. Answers come from the
 /// knowledge base with citations; the backend's guardrails (no dosing advice from unverified
 /// sources, never "stop" or "double up", emergencies escalated) apply before the app sees them.
-Future<void> showAskMedicineSheet(BuildContext context, Medicine medicine) {
+Future<void> showAskMedicineSheet(BuildContext context, Medicine medicine, {String? elderId}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: _AskMedicineSheet(medicine: medicine),
+      child: _AskMedicineSheet(medicine: medicine, elderId: elderId),
     ),
   );
 }
@@ -28,8 +28,9 @@ Future<void> showAskMedicineSheet(BuildContext context, Medicine medicine) {
 String medicineTermFor(Medicine m) => m.genericName ?? (m.ingredients.isNotEmpty ? m.ingredients.first.name : m.name);
 
 class _AskMedicineSheet extends ConsumerStatefulWidget {
-  const _AskMedicineSheet({required this.medicine});
+  const _AskMedicineSheet({required this.medicine, this.elderId});
   final Medicine medicine;
+  final String? elderId;
 
   @override
   ConsumerState<_AskMedicineSheet> createState() => _AskMedicineSheetState();
@@ -55,9 +56,13 @@ class _AskMedicineSheetState extends ConsumerState<_AskMedicineSheet> {
       _answer = null;
     });
     try {
-      final answer = await ref.read(aiRepositoryProvider).askMedicineQuestion(query.trim());
+      final answer = await ref
+          .read(aiRepositoryProvider)
+          .askMedicineQuestion(query.trim(), elderId: widget.elderId, medicineName: medicineTermFor(widget.medicine));
+      if (!mounted) return;
       setState(() => _answer = answer);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = "Sathi AI can't answer right now. ${safetyErrorMessage(e)}");
     } finally {
       if (mounted) setState(() => _asking = false);

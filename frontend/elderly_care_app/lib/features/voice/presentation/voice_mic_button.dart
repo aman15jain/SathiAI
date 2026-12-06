@@ -18,6 +18,8 @@ bool voiceMicVisibleOn(String path) => !_hiddenPrefixes.any((p) => path == p || 
 
 double voiceMicBottomOffset(String path) => _tabRoots.contains(path) ? 96 : 20;
 
+/// Not used: the SathiAI icon (AssistantBubbleOverlay) is the only floating button now.
+///
 /// A small mic pinned to the bottom-right of every elder page, so the elder can say where to go
 /// (or ask something) without walking back to the home screen first. It opens the same voice
 /// screen as the home "Talk" card; nothing listens in the background.

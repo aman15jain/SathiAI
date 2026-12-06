@@ -48,6 +48,7 @@ import '../../features/wearables/presentation/wearables_screen.dart';
 import '../../features/medication_safety/presentation/health_profile_screen.dart';
 import '../../features/medication_safety/presentation/medication_safety_screen.dart';
 import '../../features/medication_safety/presentation/report_side_effect_screen.dart';
+import '../../features/medicines/presentation/elder_medicines_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
@@ -214,6 +215,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => EditPrescriptionScreen(medicine: state.extra as Medicine),
       ),
       // Caregiver view of a linked elder (the backend enforces the accepted family link).
+      GoRoute(
+        path: '/medicines/elder/:elderId',
+        builder: (context, state) => ElderMedicinesScreen(elderId: state.pathParameters['elderId']!, elderName: state.extra as String?),
+      ),
       // Wearables (Phase 14): the elder's own data, and a caregiver's read-only view of a linked elder.
       // Health Tracker: the elder's own record, or a linked elder's for a caregiver.
       GoRoute(path: '/health', builder: (context, state) => const HealthTrackerScreen()),

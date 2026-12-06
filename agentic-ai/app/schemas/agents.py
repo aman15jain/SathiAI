@@ -33,7 +33,10 @@ class AgentRequest(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=12)
     #: False for a caregiver's question: reference information only, no elder record is read.
     use_patient_context: bool = True
-    #: medicine_information mode.
+    #: medicine_query mode: asked in "Ask Sathi AI about this medicine" (`medicine` = the open one).
+    #: Always a knowledge-base answer, worded by Gemini only, whatever CHAT_PROVIDER says.
+    medicine_page: bool = False
+    #: medicine_information mode, and medicine_query with medicine_page.
     medicine: MedicineDescriptor | None = None
     #: side_effect_lookup mode.
     medicines: list[MedicineDescriptor] = Field(default_factory=list, max_length=30)

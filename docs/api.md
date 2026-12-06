@@ -289,7 +289,11 @@ Socket.IO on the same origin (`auth: { token }`): client events `call:start`, `c
 Same response contract as Voice (spec section 26) and backed by a real orchestrator/agent pair in
 `agentic-ai`, but **read-only**: `action` is always `null`.
 
-- **POST /api/ai/ask** — **ELDER-only**. Body `{ query, language? }`. The medicine agent answers
+- **POST /api/ai/ask** — elder, or a linked caregiver. Body `{ query, language?, elderId?, medicineName? }`.
+  Used by "Ask Sathi AI about this medicine": RAG answers worded by Gemini only (`CHAT_PROVIDER`
+  applies to the other chats); `medicineName` is the open medicine. A
+  caregiver must send `elderId` (ACCEPTED link required) and gets reference information only: the
+  elder's record isn't read, and nothing is recorded. For an elder, the medicine agent answers
   two kinds of question, both grounded, never guessed:
   - the caller's own medicines/adherence (Phase 8, from Node's 30-day adherence summary) — says
     so plainly if there's nothing to report;

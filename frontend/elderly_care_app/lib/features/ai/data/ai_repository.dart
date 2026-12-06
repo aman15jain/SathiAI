@@ -48,9 +48,10 @@ class AiRepository {
     return CaregiverInsight.fromJson(res.data!);
   }
 
-  /// Elder-only on the backend: questions about medicines, answered from the knowledge base.
-  Future<MedicineAnswer> askMedicineQuestion(String query) async {
-    final res = await _dio.post<Map<String, dynamic>>('/api/ai/ask', data: {'query': query});
+  /// Questions about medicines, answered from the knowledge base. A caregiver passes the linked
+  /// elder's id (the backend checks the ACCEPTED family link).
+  Future<MedicineAnswer> askMedicineQuestion(String query, {String? elderId, String? medicineName}) async {
+    final res = await _dio.post<Map<String, dynamic>>('/api/ai/ask', data: {'query': query, 'elderId': ?elderId, 'medicineName': ?medicineName});
     return MedicineAnswer.fromJson(res.data!);
   }
 }
