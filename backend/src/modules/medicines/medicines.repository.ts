@@ -63,6 +63,9 @@ export class PrismaMedicinesRepository implements MedicinesRepository {
   deactivateMedicine(id: string): Promise<MedicineRecord> {
     return this.prisma.$transaction(async (tx) => {
       await tx.medicineSchedule.updateMany({ where: { medicineId: id }, data: { isActive: false } });
+      // Doses nobody has answered yet would otherwise linger on today's schedule and later be
+      // flagged as missed. Taken/skipped/missed history is kept.
+      await tx.medicineDose.deleteMany({ where: { medicineId: id, status: { in: ['SCHEDULED', 'REMINDED'] } } });
       return tx.medicine.update({ where: { id }, data: { isActive: false }, include: withDetails });
     });
   }
