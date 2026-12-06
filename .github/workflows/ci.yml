@@ -49,12 +49,32 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: each Flutter release can raise its minimum Android Gradle Plugin version,
+          # which broke the APK build when "latest stable" moved underneath us.
+          flutter-version: '3.50.2'
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        # Caches ~/.gradle between runs so the build doesn't re-download every
+        # dependency from Maven Central (which rate-limits CI with HTTP 429).
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --debug
+      - name: flutter build apk --debug
         # A debug build is enough to prove the project actually compiles end-to-end in CI
         # (a real release build needs signing config this pipeline deliberately doesn't hold).
+        # Retried with back-off because Maven Central intermittently answers 429 Too Many Requests.
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --debug && exit 0
+            [ "$attempt" -lt 3 ] || break
+            echo "Build attempt $attempt failed; retrying in $((attempt * 60))s..."
+            sleep $((attempt * 60))
+          done
+          exit 1
 
   prisma-validate:
     runs-on: ubuntu-latest
