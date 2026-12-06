@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     #: Cap on Gemini embedding requests per startup sync (None = no cap). On the free tier (1,000
     #: requests/day) a cap keeps quota for live questions; the rest is embedded by the next sync.
     rag_sync_max_embedding_calls: int | None = None
-    #: Seconds to wait between embedding batches of 50 during a sync. 15s keeps a free-tier key under
+    #: Seconds to wait between embedding batches of 10 during a sync. 20s keeps a free-tier key under
     #: its ~30k tokens/minute limit; set 0 on a paid key to sync as fast as possible.
-    rag_embed_pause_seconds: float = 15.0
+    rag_embed_pause_seconds: float = 20.0
 
     # Node is the only source of truth for application data; Python holds no DB credentials
     # and reaches it only through these scoped, internal-key-protected endpoints.

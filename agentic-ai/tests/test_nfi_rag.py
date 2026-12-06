@@ -215,6 +215,37 @@ def test_rate_limit_is_retried_across_several_waits(monkeypatch) -> None:
     assert waits == [20.0, 65.0, 65.0]  # three 429s survived, then it carried on
 
 
+def test_a_rate_limit_part_way_keeps_earlier_batches(monkeypatch) -> None:
+    """The old failure mode: one 429 mid-sync discarded the whole call, so nothing was ever saved.
+    Now each small batch is saved as soon as it is embedded."""
+    import app.rag.ingest as ingest_module
+
+    monkeypatch.setattr(ingest_module.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ingest_module, "UPSERT_BATCH_SIZE", 1)
+    monkeypatch.setattr(ingest_module, "RATE_LIMIT_BACKOFF", ())  # no retries: the first 429 aborts
+    store = KnowledgeVectorStore(InMemoryVectorStore(KeywordFakeEmbeddings()))
+    real_embed = store.embed_texts
+    state = {"calls": 0}
+
+    def fails_on_third(texts):
+        state["calls"] += 1
+        if state["calls"] == 3:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+        return real_embed(texts)
+
+    store.embed_texts = fails_on_third  # type: ignore[method-assign]
+    topics = topics_to_documents(TOPICS, NFI)
+    try:
+        ingest_knowledge_base(store, ENTRIES, "m", topics)
+    except RuntimeError:
+        pass
+    saved_after_failure = len(store.stored_hashes())
+    assert saved_after_failure > 0  # the two finished batches were kept
+    store.embed_texts = real_embed  # type: ignore[method-assign]
+    report = ingest_knowledge_base(store, ENTRIES, "m", topics)
+    assert report.pending == 0 and report.embedding_calls < 4  # resumed, did not start over
+
+
 def test_sync_never_deletes_another_environments_sources() -> None:
     """A process without a (gitignored) reference file must not wipe that source's vectors from a
     shared database; chunks of sources it loaded are still cleaned up."""

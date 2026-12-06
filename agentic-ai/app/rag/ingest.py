@@ -130,7 +130,10 @@ def build_name_lookup(entries: list[dict]) -> dict[str, str]:
     return lookup
 
 
-UPSERT_BATCH_SIZE = 50
+#: Texts embedded and saved per step. Small on purpose: the Gemini client splits a call into several
+#: requests sent back to back, and one 429 part-way throws away the whole call. A small call costs
+#: little to repeat, and every finished step is saved, so a rate limit can never undo earlier work.
+UPSERT_BATCH_SIZE = 10
 #: Waits (seconds) before retrying a batch the embedding API rejected for rate limiting.
 #: The per-minute quota window resets after ~60s, so after one short wait the later waits are a full
 #: window each; several retries let one sync ride out a few windows instead of giving up half-way.
@@ -199,8 +202,7 @@ def ingest_knowledge_base(
     questions; whatever is left over is reported as pending and embedded by the next sync.
 
     `pause_seconds` sleeps between batches so a large first sync stays under the embedding API's
-    per-minute token limit (free tier: ~30k tokens/min = about 4 batches of 50) instead of hitting a
-    429 every few seconds and giving up. Nothing is slept when there is nothing more to embed."""
+    per-minute token limit (free tier: ~30k tokens/min) instead of hitting a 429 every few seconds. Nothing is slept when there is nothing more to embed."""
     chunks = split_documents(entries_to_documents(entries) + list(topics or []), embedding_model)
     desired = {c.id: c for c in chunks}
     index = store.stored_index()
